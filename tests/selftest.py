@@ -1,0 +1,199 @@
+"""Automated self-tests for PES 6: OTPE v0.0.2 (synthetic images + temp folder)."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from PIL import Image, ImageDraw
+
+from pes6otpe.kit_builder import (
+    QuickKitParams,
+    StickerLayer,
+    build_kit_from_slot,
+    build_quick_kit,
+    compose_back_preview_with_guides,
+    default_team_slots,
+    draw_crop_overlay,
+    draw_template_guides,
+    export_kit_folder,
+    export_team_slots,
+    extract_shirt_palette,
+    next_slot_code,
+    render_font_png,
+    render_mini_kit,
+    render_numbers_png,
+    trim_background,
+)
+from pes6otpe.kit_transformer import (
+    SHEET_BOXES,
+    SHEET_H,
+    SHEET_W,
+    generate_photoshop_guide_overlay,
+    generate_photoshop_template,
+    transform_pes6_to_sheet,
+    transform_sheet_to_pes6,
+)
+
+
+def _make_synthetic_shirt(primary=(190, 20, 30), stripe=(245, 245, 245), is_back=False) -> Image.Image:
+    im = Image.new("RGB", (600, 600), (255, 255, 255))
+    d = ImageDraw.Draw(im)
+    d.polygon([(70, 120), (190, 90), (200, 240), (105, 265)], fill=primary)
+    d.polygon([(530, 120), (410, 90), (400, 240), (495, 265)], fill=primary)
+    d.rectangle((185, 85, 415, 520), fill=primary)
+    if not is_back:
+        d.rectangle((275, 85, 325, 520), fill=stripe)
+        d.ellipse((340, 155, 380, 195), fill=(250, 210, 40))
+    else:
+        d.rectangle((260, 90, 340, 110), fill=stripe)
+    return im
+
+
+def _make_brand_png() -> Image.Image:
+    im = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((12, 12, 116, 116), fill=(255, 215, 0, 255), outline=(20, 20, 20, 255), width=6)
+    return im
+
+
+def test_core_and_designer():
+    # 1. Photo mode compatibility
+    front = _make_synthetic_shirt(is_back=False)
+    back = _make_synthetic_shirt(is_back=True)
+    trimmed = trim_background(front, tolerance=28)
+    assert trimmed.width < front.width
+    dom, acc = extract_shirt_palette(trimmed)
+    assert dom[0] > 140
+
+    params = QuickKitParams(sleeve_mode="from_front", shorts_color=(20, 25, 45), shorts_accent=acc)
+    all_png, f_trim, b_trim = build_quick_kit(front, back, params)
+    assert all_png.size == (1024, 1024) and f_trim is not None and b_trim is not None
+
+    # 2. Designer mode + stickers + back box + font/numbers
+    slots = default_team_slots()
+    assert [s.params.slot_code for s in slots] == ["pa", "pb", "ga", "gb"]
+
+    code_p, _ = next_slot_code([s.params.slot_code for s in slots], is_gk=False)
+    code_g, _ = next_slot_code([s.params.slot_code for s in slots], is_gk=True)
+    assert code_p == "pc" and code_g == "gc"
+
+    pa = slots[0]
+    pa.params.back_box_enabled = True
+    pa.stickers.append(StickerLayer(name="brand.png", image=_make_brand_png(), zone="front", x=0.65, y=0.25, scale=0.18))
+    all_d, f_torso, b_torso, _, _ = build_kit_from_slot(pa)
+    assert all_d.size == (1024, 1024)
+
+    back_prev = compose_back_preview_with_guides(b_torso, pa.params)
+    assert back_prev.size == b_torso.size
+
+    font_im = render_font_png(pa.params)
+    num_b = render_numbers_png(pa.params, (256, 128))
+    num_s = render_numbers_png(pa.params, (128, 64))
+    assert font_im.size == (256, 64) and num_b.size == (256, 128) and num_s.size == (128, 64)
+
+    mini = render_mini_kit(all_d, scale=2.0)
+    assert mini.mode == "RGBA"
+    assert draw_template_guides(all_d).size == all_d.size
+    assert draw_crop_overlay(f_trim, params.front_crop, show_sleeves=True).size == f_trim.size
+
+    # 3. Full team export + backup check
+    with tempfile.TemporaryDirectory(prefix="pes6otpe_v2_") as td:
+        team_dir = Path(td) / "team"
+        exported = export_team_slots(team_dir, slots)
+        assert set(exported.keys()) == {"pa", "pb", "ga", "gb"}
+        for code, folder in exported.items():
+            for fname in ("all.png", "config.txt", "font.png", "num_back.png", "num_shorts.png"):
+                assert (folder / fname).exists(), f"Missing {fname} in {code}"
+        # Re-exporting pa must create backups
+        export_kit_folder(team_dir / "pa", all_d, pa.params)
+        baks = list((team_dir / "pa").glob("*.bak-*"))
+        assert len(baks) == 5, f"Expected 5 backup files, got {len(baks)}"
+
+    print("OK: Designer, Stickers, Fonts, Multi-Slot & Team Export")
+
+
+def test_kit_transformer_roundtrip():
+    tpl = generate_photoshop_template(with_subtle_guides=False)
+    assert tpl.size == (SHEET_W, SHEET_H)
+    guide = generate_photoshop_guide_overlay()
+    assert guide.size == (SHEET_W, SHEET_H) and guide.mode == "RGBA"
+
+    # Paint distinct colors in each box so we can verify every region maps accurately
+    edited = tpl.copy()
+    d = ImageDraw.Draw(edited)
+    d.rectangle(SHEET_BOXES["front"], fill=(210, 30, 40))
+    d.rectangle(SHEET_BOXES["back"], fill=(30, 70, 200))
+    d.rectangle(SHEET_BOXES["sleeve_l"], fill=(40, 180, 70))
+    d.rectangle(SHEET_BOXES["sleeve_r"], fill=(230, 170, 30))
+    d.rectangle(SHEET_BOXES["shorts"], fill=(25, 30, 50))
+    d.rectangle(SHEET_BOXES["socks"], fill=(160, 40, 180))
+
+    all_png, parts = transform_sheet_to_pes6(edited, out_w=1024, out_h=1024)
+    assert all_png.size == (1024, 1024)
+    assert set(parts.keys()) == set(SHEET_BOXES.keys())
+
+    # Check center of front (u=157.5, v=45) is red and center of back (u=413.5, v=45) is blue
+    r_f, g_f, b_f = all_png.getpixel((int(157.5 * 2), int(45 * 4)))
+    r_b, g_b, b_b = all_png.getpixel((int(413.5 * 2), int(45 * 4)))
+    assert r_f > 180 and g_f < 60, f"Front pixel mismatch: {(r_f, g_f, b_f)}"
+    assert b_b > 170 and r_b < 60, f"Back pixel mismatch: {(r_b, g_b, b_b)}"
+
+    # Inverse transform: PES 6 all.png -> Photoshop sheet
+    unfolded = transform_pes6_to_sheet(all_png)
+    assert unfolded.size == (SHEET_W, SHEET_H)
+    fx0, fy0, fx1, fy1 = SHEET_BOXES["front"]
+    ur, ug, ub = unfolded.getpixel(((fx0 + fx1) // 2, (fy0 + fy1) // 2))
+    assert ur > 180 and ug < 60, f"Unfolded front mismatch: {(ur, ug, ub)}"
+
+    print("OK: Kit Transformer (Photoshop <-> PES 6) round-trip verified")
+
+
+def test_gui_smoke():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from pes6otpe.gui import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    win = MainWindow()
+    assert win.tabs.count() == 4
+    kt = win.kits_tab
+    assert len(kt.slots) == 4
+
+    # Add extra player kit (pc) and goalkeeper kit (gc)
+    kt._add_slot(is_gk=False)
+    kt._add_slot(is_gk=True)
+    assert [s.params.slot_code for s in kt.slots] == ["pa", "pb", "ga", "gb", "pc", "gc"]
+
+    # Verify streamlined 3 sub-tabs: Kit Transformer, Mangas/Short, Fuente y Espalda
+    assert kt.subtabs.count() == 3
+
+    # Switch back to pa and load Photoshop template into Kit Transformer
+    kt.cmb_slot.setCurrentIndex(0)
+    with tempfile.TemporaryDirectory(prefix="pes6otpe_gui4_") as td:
+        sh_path = Path(td) / "sheet.png"
+        generate_photoshop_template().save(sh_path)
+        kt.load_photoshop_sheet(str(sh_path))
+        assert kt.current_slot().params.source_mode == "sheet"
+        assert kt.current_slot().sheet_image is not None
+
+    kt.rb_side_back.setChecked(True)
+    kt._rebuild_current_slot()
+    assert not kt.lbl_mini.pixmap().isNull()
+    assert not kt.lbl_uv.pixmap().isNull()
+
+    win.close()
+    print("OK: PySide6 GUI v0.0.4 smoke test")
+
+
+if __name__ == "__main__":
+    test_core_and_designer()
+    test_kit_transformer_roundtrip()
+    test_gui_smoke()
+    print("ALL TESTS PASSED")
