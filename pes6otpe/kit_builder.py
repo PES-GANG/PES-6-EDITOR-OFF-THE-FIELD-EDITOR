@@ -77,7 +77,7 @@ class QuickKitParams:
 
     # Slot metadata
     slot_code: str = "pa"
-    slot_label: str = "Jugador 1 (Local)"
+    slot_label: str = "Player 1 (Home)"
     is_gk: bool = False
 
     # Creation mode: "designer" (draw + patterns + stickers) or "photo" (front/back photos)
@@ -140,7 +140,7 @@ class QuickKitParams:
     out_h: int = 1024
 
     # Kitserver config.txt metadata
-    description: str = "Jugador 1 (Local)"
+    description: str = "Player 1 (Home)"
     model: int = 33
     collar: bool = True
     name_location: str = "top"  # "top" | "bottom" | "off"
@@ -169,7 +169,7 @@ def default_team_slots() -> List[KitSlotState]:
     """Create the 4 standard PES 6 Kitserver uniform slots: pa, pb, ga, gb."""
     pa = QuickKitParams(
         slot_code="pa",
-        slot_label="Jugador 1 (Local)",
+        slot_label="Player 1 (Home)",
         is_gk=False,
         description="Home (pa)",
         base_color=(245, 245, 245),
@@ -191,7 +191,7 @@ def default_team_slots() -> List[KitSlotState]:
     )
     pb = QuickKitParams(
         slot_code="pb",
-        slot_label="Jugador 2 (Visita)",
+        slot_label="Player 2 (Away)",
         is_gk=False,
         description="Away (pb)",
         base_color=(242, 244, 248),
@@ -210,7 +210,7 @@ def default_team_slots() -> List[KitSlotState]:
     )
     ga = QuickKitParams(
         slot_code="ga",
-        slot_label="Arquero 1",
+        slot_label="Goalkeeper 1",
         is_gk=True,
         description="GK 1 (ga)",
         base_color=(36, 165, 92),
@@ -227,7 +227,7 @@ def default_team_slots() -> List[KitSlotState]:
     )
     gb = QuickKitParams(
         slot_code="gb",
-        slot_label="Arquero 2",
+        slot_label="Goalkeeper 2",
         is_gk=True,
         description="GK 2 (gb)",
         base_color=(235, 175, 24),
@@ -255,11 +255,11 @@ def next_slot_code(existing_codes: List[str], is_gk: bool) -> Tuple[str, str]:
         code = f"{prefix}{chr(ord('a') + idx)}"
         if code not in used:
             num = idx + 1
-            label = f"Arquero {num}" if is_gk else f"Jugador {num}"
+            label = f"Goalkeeper {num}" if is_gk else f"Player {num}"
             return code, label
     n = len(existing_codes) + 1
     code = f"{prefix}x{n}"
-    return code, (f"Arquero {n}" if is_gk else f"Jugador {n}")
+    return code, (f"Goalkeeper {n}" if is_gk else f"Player {n}")
 
 
 # ------------------------------------------------------------------ Fonts discovery & rendering

@@ -468,7 +468,7 @@ def _focus_camera_on_part(area, target_name: str):
 # ------------------------------------------------------------------ Simplified Sidebar Panel & Operators
 class PES6_OT_LoadStencilPNG(bpy.types.Operator, ImportHelper):
     bl_idname = "pes6kit.load_stencil_png"
-    bl_label = "Cargar PNG (Stencil)"
+    bl_label = "Load PNG (Stencil)"
     filter_glob: StringProperty(default="*.png;*.webp;*.jpg;*.jpeg", options={"HIDDEN"})
 
     def execute(self, context):
@@ -503,7 +503,7 @@ class PES6_OT_ClearStencil(bpy.types.Operator):
 
 class PES6_OT_CameraAngle(bpy.types.Operator):
     bl_idname = "pes6kit.camera_angle"
-    bl_label = "Vista Cámara"
+    bl_label = "Camera View"
 
     angle: StringProperty(default="front")
 
@@ -529,7 +529,7 @@ class PES6_OT_CameraAngle(bpy.types.Operator):
 
 class PES6_OT_ToggleMannequin(bpy.types.Operator):
     bl_idname = "pes6kit.toggle_mannequin"
-    bl_label = "Mostrar / Ocultar Maniquí"
+    bl_label = "Show / Hide Mannequin"
 
     def execute(self, context):
         mq = bpy.data.objects.get("PES6_Maniqui")
@@ -542,7 +542,7 @@ class PES6_OT_ToggleMannequin(bpy.types.Operator):
 
 class PES6_OT_SaveToOTPE(bpy.types.Operator):
     bl_idname = "pes6kit.save_to_otpe"
-    bl_label = "Guardar para OTPE"
+    bl_label = "Save to OTPE"
 
     def execute(self, context):
         saved = 0
@@ -553,7 +553,7 @@ class PES6_OT_SaveToOTPE(bpy.types.Operator):
                     saved += 1
                 except Exception:
                     pass
-        self.report({"INFO"}, f"Guardado ({saved} plantilla) -> OTPE actualizará la prenda automáticamente.")
+        self.report({"INFO"}, f"Saved ({saved} template) -> OTPE will reload the garment automatically.")
         return {"FINISHED"}
 
 
@@ -569,13 +569,13 @@ class PES6_PT_KitStudioPanel(bpy.types.Panel):
 
         if context.space_data and hasattr(context.space_data, "overlay"):
             box_g = layout.box()
-            box_g.label(text="Vista 3D:", icon="VIEW3D")
+            box_g.label(text="3D View:", icon="VIEW3D")
             row_cam = box_g.row(align=True)
             row_cam.operator("pes6kit.camera_angle", text="Frente").angle = "front"
             row_cam.operator("pes6kit.camera_angle", text="Espalda").angle = "back"
             row_cam.operator("pes6kit.camera_angle", text="Hombros").angle = "shoulders"
-            box_g.operator("pes6kit.toggle_mannequin", text="Mostrar / Ocultar Maniquí", icon="ARMATURE_DATA")
-            box_g.prop(context.space_data.overlay, "show_wireframes", text="Ver líneas de malla (Guías)")
+            box_g.operator("pes6kit.toggle_mannequin", text="Show / Hide Mannequin", icon="ARMATURE_DATA")
+            box_g.prop(context.space_data.overlay, "show_wireframes", text="Show Wireframe (Guides)")
 
         ts = context.scene.tool_settings.image_paint
         brush = ts.brush
@@ -583,27 +583,27 @@ class PES6_PT_KitStudioPanel(bpy.types.Panel):
         box_b.label(text="1. Brocha:", icon="BRUSH_DATA")
         if brush is not None:
             box_b.prop(brush, "color", text="Color")
-            box_b.prop(brush, "size", text="Tamaño")
+            box_b.prop(brush, "size", text="Size")
             box_b.prop(brush, "strength", text="Opacidad")
         box_b.prop(ts, "use_symmetry_x", text="Espejo Izq / Der")
 
         box_s = layout.box()
         box_s.label(text="2. Estampar PNG (Logos):", icon="IMAGE_DATA")
-        box_s.operator("pes6kit.load_stencil_png", text="Cargar PNG como Stencil...", icon="FILE_FOLDER")
+        box_s.operator("pes6kit.load_stencil_png", text="Load PNG as Stencil...", icon="FILE_FOLDER")
         box_s.operator("pes6kit.clear_stencil", text="Quitar Stencil (Brocha normal)", icon="X")
         if brush is not None and brush.texture_slot.texture is not None:
             col = box_s.column(align=True)
             col.label(text="Controles del PNG:")
-            col.label(text="• Clic Der + mover: Posición")
-            col.label(text="• Shift + Clic Der: Tamaño")
-            col.label(text="• Ctrl + Clic Der: Rotar")
-            col.label(text="• Clic Izq: Estampar en 3D")
+            col.label(text="• Right-Click + drag: Position")
+            col.label(text="• Shift + Right-Click: Size")
+            col.label(text="• Ctrl + Right-Click: Rotate")
+            col.label(text="• Left-Click: Stamp in 3D")
 
         box_sv = layout.box()
         box_sv.label(text="3. Enviar a OTPE:", icon="EXPORT")
         row_sv = box_sv.row()
         row_sv.scale_y = 1.6
-        row_sv.operator("pes6kit.save_to_otpe", text="Guardar para OTPE", icon="FILE_TICK")
+        row_sv.operator("pes6kit.save_to_otpe", text="Save to OTPE", icon="FILE_TICK")
 
 
 _CLASSES = (
