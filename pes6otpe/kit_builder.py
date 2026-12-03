@@ -1024,7 +1024,7 @@ def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParam
         if p.exists():
             shutil.copy2(p, p.with_name(f"{p.name}.bak-{stamp}"))
 
-    all_png.save(png_path, format="PNG")
+    all_png.convert("RGBA").save(png_path, format="PNG")
     cfg_path.write_text(generate_config_txt(all_png, params), encoding="windows-1252", errors="replace")
 
     if params.generate_font_files:
