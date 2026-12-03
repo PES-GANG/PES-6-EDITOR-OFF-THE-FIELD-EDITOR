@@ -5,12 +5,12 @@ When creating or modifying **PES 6 Kitserver 6 kits** in this repository, **alwa
 ## Mandatory Kitserver 6 (`kserv`) File Rules
 1. **`all.png` (`1024×1024` or `512×256`) MUST be 32-bit `RGBA`:**
    - Never save `all.png` as 24-bit `RGB` without an alpha channel, or `kserv` will render the kit **solid black** in the Uniform Select mini-kit.
-2. **`font.png`, `num_back.png`, and `num_shorts.png` MUST be 8-bit indexed PNG (`mode="P"`) with `transparency=0` (`tRNS`):**
+2. **`font.png`, `num_back.png`, and `num_shorts.png` MUST be 4-bit indexed PNG (`bit_depth=4`, `color_type=3`, 16-entry `PLTE` + 16-byte `tRNS`) with index `0` transparent:**
    - `font.png`: `256×64` (2 rows × 14 cols: `ABCDEFGHIJKLMNOPQRSTUVWXYZ. `).
    - `num_back.png`: `256×128` (2 rows × 5 cols: `0-4` / `5-9`).
-   - `num_shorts.png`: `128×64` or `256×128` (2 rows × 5 cols: `0-9`).
-   - Never save these as 32-bit `RGBA`: `kserv` renders RGBA font/number files as **solid black squares** on the back and chest.
-   - Always export via `pes6otpe.kit_builder.export_kit_folder()`, which automatically converts them with `_save_pes6_indexed_png()`.
+   - `num_shorts.png`: `256×128` (2 rows × 5 cols: `0-9`) using the canonical PES 6 16-entry alpha ramp (`indices 0..1` transparent `0`, `indices 2..15` increasing alpha `21..255`) for `shorts.num-pal.<slot_code>`.
+   - **Never** save these as 32-bit `RGBA` or 8-bit 256-color PNG: `kserv.dll` (`ApplyDIBTo4Bit` / `ApplyPalFromDIB`) only copies the first **16 palette entries** (`0x40` bytes) and truncates 8-bit pixel indices with `idx & 0x0F`, which scrambles or hides numbers/names in-game.
+   - Always export via `pes6otpe.kit_builder.export_kit_folder()`, which automatically converts them with `_save_pes6_indexed_png()` and `_save_pes6_shorts_pal_png()`.
 3. **`config.txt` MUST be `windows-1252` with `\r\n` line endings** and include:
    - `numbers = "num_back.png"`
    - `font = "font.png"`

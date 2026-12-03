@@ -111,6 +111,15 @@ def test_core_and_designer():
         for code, folder in exported.items():
             for fname in ("all.png", "config.txt", "font.png", "num_back.png", "num_shorts.png"):
                 assert (folder / fname).exists(), f"Missing {fname} in {code}"
+            for fname, exp_size in (("font.png", (256, 64)), ("num_back.png", (256, 128)), ("num_shorts.png", (256, 128))):
+                p = folder / fname
+                raw = p.read_bytes()
+                w, h, bd, ct = int.from_bytes(raw[16:20], "big"), int.from_bytes(raw[20:24], "big"), raw[24], raw[25]
+                assert (w, h) == exp_size, f"{fname} size {(w, h)} != {exp_size}"
+                assert bd == 4 and ct == 3, f"{fname} must be 4-bit indexed PNG (got bd={bd}, ct={ct})"
+                with Image.open(p) as im_f:
+                    trns = im_f.info.get("transparency")
+                assert isinstance(trns, bytes) and len(trns) == 16 and trns[0] == 0, f"{fname} invalid tRNS: {trns!r}"
         # Re-exporting pa must create backups
         export_kit_folder(team_dir / "pa", all_d, pa.params)
         baks = list((team_dir / "pa").glob("*.bak-*"))

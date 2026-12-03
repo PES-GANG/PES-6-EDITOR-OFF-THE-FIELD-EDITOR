@@ -10,12 +10,12 @@ Si no se cumplen estas 3 reglas, PES 6 mostrará **errores gráficos** aunque el
 
 1. **`all.png` debe ser 32-bit `RGBA` (`1024×1024` HD o `512×256`):**
    - **Nunca** guardar `all.png` en 24-bit `RGB` sin canal alfa. Si se guarda sin canal alfa, `kserv` lo dibuja **completamente negro** en la pantalla de Selección de Uniforme.
-2. **`font.png`, `num_back.png` y `num_shorts.png` deben ser PNG indexado de 8 bits (`mode="P"`) con `tRNS` (`transparency=0`):**
+2. **`font.png`, `num_back.png` y `num_shorts.png` deben ser PNG indexado de 4 bits (`bit_depth=4`, `color_type=3`, paleta de 16 colores `PLTE` + `tRNS` de 16 bytes, índice `0` transparente):**
    - `font.png`: `256×64`, grilla de **2 filas × 14 columnas** (`ABCDEFGHIJKLMNOPQRSTUVWXYZ. `).
    - `num_back.png`: `256×128`, grilla de **2 filas × 5 columnas** (`01234` arriba, `56789` abajo).
-   - `num_shorts.png`: `128×64` (o `256×128`), misma grilla `0-9`.
-   - **Nunca** guardarlos como 32-bit `RGBA`: `kserv` no lee el canal alfa de fuentes/números RGBA y dibuja un **cuadrado negro sólido** en la espalda y el pecho.
-   - `pes6otpe.kit_builder.export_kit_folder()` ya aplica `_save_pes6_indexed_png()` automáticamente.
+   - `num_shorts.png`: `256×128`, misma grilla `0-9` con rampa de alfa canónica en los 16 índices (`0..1` transparente, `2..15` alfa `21..255`) para `shorts.num-pal.<slot>`.
+   - **Nunca** guardarlos como 32-bit `RGBA` ni como PNG de 8 bits con 255 colores: `kserv.dll` (`ApplyDIBTo4Bit` / `ApplyPalFromDIB`) solo copia las primeras **16 entradas de paleta** (`0x40` bytes) y trunca índices de 8 bits con `idx & 0x0F`, lo que corrompe o hace desaparecer los dorsales in-game.
+   - `pes6otpe.kit_builder.export_kit_folder()` ya aplica `_save_pes6_indexed_png()` y `_save_pes6_shorts_pal_png()` automáticamente.
 3. **`config.txt` en codificación `windows-1252` con saltos `\r\n`:**
    - Debe incluir:
      ```ini
@@ -101,6 +101,6 @@ export_kit_folder(Path("salida/pa"), all_png, params)
 Al usar `export_kit_folder()`, obtendrás automáticamente:
 - `all.png` (`RGBA 1024×1024`)
 - `config.txt` (`windows-1252`)
-- `font.png` (`P 256×64`, `transparency=0`)
-- `num_back.png` (`P 256×128`, `transparency=0`)
-- `num_shorts.png` (`P 128×64`, `transparency=0`)
+- `font.png` (`P` 4-bit `256×64`, 16 colores + `tRNS`)
+- `num_back.png` (`P` 4-bit `256×128`, 16 colores + `tRNS`)
+- `num_shorts.png` (`P` 4-bit `256×128`, 16 colores + `tRNS` rampa de alfa)

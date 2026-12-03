@@ -990,25 +990,67 @@ def generate_config_txt(all_png: Image.Image, params: QuickKitParams) -> str:
 
 
 def _save_pes6_indexed_png(im: Image.Image, path: Path):
-    """Save RGBA image as 8-bit paletted PNG with index 0 transparent (required by PES 6 kserv)."""
+    """Save RGBA image as 4-bit paletted PNG (16 colors, index 0 transparent) for PES 6 kserv."""
     rgba = im.convert("RGBA")
-    arr = np.asarray(rgba)
+    arr = np.asarray(rgba, dtype=np.uint8)
     alpha = arr[:, :, 3]
-    transparent_mask = alpha < 24
+    fg_mask = alpha >= 12
 
-    # Quantize RGB to 255 colors (indices 0..254), then shift by +1 so index 0 is reserved for transparent
-    q = rgba.convert("RGB").quantize(colors=255, method=Image.Quantize.MEDIANCUT)
+    # Replace transparent pixels with a representative foreground pixel so FASTOCTREE
+    # does not waste one of the 15 foreground palette slots on (0, 0, 0, 0).
+    fg_pixels = arr[fg_mask]
+    if fg_pixels.size > 0:
+        seed_rgba = fg_pixels[len(fg_pixels) // 2]
+        quant_arr = np.where(fg_mask[:, :, None], arr, seed_rgba[None, None, :])
+        quant_im = Image.fromarray(quant_arr.astype(np.uint8), mode="RGBA")
+    else:
+        quant_im = rgba
+
+    q = quant_im.quantize(colors=15, method=Image.Quantize.FASTOCTREE)
     q_arr = np.asarray(q, dtype=np.uint8)
-    out_idx = np.where(transparent_mask, 0, q_arr + 1).astype(np.uint8)
+    raw_pal = q.getpalette("RGBA") or []
+    n_q = min(15, len(raw_pal) // 4)
 
-    src_pal = q.getpalette() or [0] * (255 * 3)
-    new_pal = [0, 0, 0] + src_pal[: 255 * 3]
-    if len(new_pal) < 768:
-        new_pal.extend([0] * (768 - len(new_pal)))
+    out_idx = np.where(fg_mask, np.minimum(q_arr, max(0, n_q - 1)) + 1, 0).astype(np.uint8)
+    pal_rgb: List[int] = [0, 0, 0]
+    trns: List[int] = [0]
+    for i in range(n_q):
+        r, g, b, a = raw_pal[i * 4 : i * 4 + 4]
+        pal_rgb.extend([int(r), int(g), int(b)])
+        trns.append(int(a))
+    while len(trns) < 16:
+        pal_rgb.extend([0, 0, 0])
+        trns.append(255)
 
     out_im = Image.fromarray(out_idx, mode="P")
-    out_im.putpalette(new_pal)
-    out_im.save(path, format="PNG", transparency=0)
+    out_im.putpalette(pal_rgb)
+    out_im.save(path, format="PNG", bits=4, transparency=bytes(trns))
+
+
+_PES6_SHORTS_ALPHA_RAMP = (21, 36, 55, 71, 85, 108, 128, 151, 166, 185, 204, 218, 234, 255)
+
+
+def _save_pes6_shorts_pal_png(im: Image.Image, fill_color: RGB, path: Path):
+    """Save 256x128 4-bit paletted PNG with canonical PES 6 16-entry alpha ramp for shorts.num-pal."""
+    rgba = im.convert("RGBA")
+    alpha = np.asarray(rgba, dtype=np.uint8)[:, :, 3]
+    ramp = np.array(_PES6_SHORTS_ALPHA_RAMP, dtype=np.int16)
+
+    # Map alpha < 12 -> index 0 (transparent), >= 12 -> nearest ramp index in 2..15
+    diffs = np.abs(alpha[:, :, None].astype(np.int16) - ramp[None, None, :])
+    ramp_idx = np.argmin(diffs, axis=2).astype(np.uint8) + 2
+    out_idx = np.where(alpha < 12, 0, ramp_idx).astype(np.uint8)
+
+    fr, fg, fb = int(fill_color[0]), int(fill_color[1]), int(fill_color[2])
+    pal_rgb: List[int] = [fr, fg, fb, 255, 255, 255]
+    trns: List[int] = [0, 0]
+    for a in _PES6_SHORTS_ALPHA_RAMP:
+        pal_rgb.extend([fr, fg, fb])
+        trns.append(int(a))
+
+    out_im = Image.fromarray(out_idx, mode="P")
+    out_im.putpalette(pal_rgb)
+    out_im.save(path, format="PNG", bits=4, transparency=bytes(trns))
 
 
 def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParams) -> Tuple[Path, Path]:
@@ -1032,7 +1074,7 @@ def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParam
     if params.generate_font_files:
         _save_pes6_indexed_png(render_font_png(params), out_dir / "font.png")
         _save_pes6_indexed_png(render_numbers_png(params, (256, 128)), out_dir / "num_back.png")
-        _save_pes6_indexed_png(render_numbers_png(params, (128, 64)), out_dir / "num_shorts.png")
+        _save_pes6_shorts_pal_png(render_numbers_png(params, (256, 128)), params.font_fill_color, out_dir / "num_shorts.png")
 
     return png_path, cfg_path
 
