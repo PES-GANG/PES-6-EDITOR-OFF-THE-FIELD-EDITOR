@@ -984,6 +984,8 @@ def generate_config_txt(all_png: Image.Image, params: QuickKitParams) -> str:
     if params.generate_font_files:
         lines.append('numbers = "num_back.png"')
         lines.append('font = "font.png"')
+        if params.slot_code:
+            lines.append(f'shorts.num-pal.{params.slot_code} = "num_shorts.png"')
     return "\r\n".join(lines) + "\r\n"
 
 
