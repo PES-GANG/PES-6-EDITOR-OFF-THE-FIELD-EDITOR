@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+import math
 from pathlib import Path
 import shutil
 from typing import Dict, List, Optional, Tuple
@@ -53,6 +54,20 @@ class StickerLayer:
     y: float = 0.35  # normalized center Y (0..1)
     scale: float = 0.24  # normalized width fraction (0.04..0.95)
     rotation: float = 0.0  # degrees (-180..180)
+    visible: bool = True
+
+
+@dataclass
+class UVStickerLayer:
+    """A PNG logo/brand/sponsor stamped directly in PES 6 512x256 UV coordinates."""
+
+    name: str
+    image: Image.Image  # RGBA
+    part_group: str = "shirt"  # "shirt" | "shorts" | "socks"
+    u_pes6: float = 157.5  # 0..512
+    v_pes6: float = 32.0   # 0..256
+    size_u: float = 34.0   # width in PES 6 UV units
+    rotation: float = 0.0  # degrees
     visible: bool = True
 
 
@@ -104,6 +119,8 @@ class QuickKitParams:
 
     # Sleeves
     sleeve_mode: str = "solid"  # "from_front" | "solid"
+    sleeve_length: str = "short"  # "short" | "tight" | "long"
+    collar_style: str = "round"  # "round" | "v_neck" | "polo"
     sleeve_color: RGB = (200, 28, 36)
     cuff_color: RGB = (245, 245, 245)
     cuff_height: float = 0.12
@@ -138,11 +155,14 @@ class KitSlotState:
 
     params: QuickKitParams
     sheet_image: Optional[Image.Image] = None  # Edited Photoshop readable template (2048x1536)
+    base_all_image: Optional[Image.Image] = None  # Imported all.png base texture (1024x1024)
     front_photo: Optional[Image.Image] = None
     back_photo: Optional[Image.Image] = None
     front_paint: Image.Image = field(default_factory=lambda: Image.new("RGBA", (DESIGN_W, DESIGN_H), (0, 0, 0, 0)))
     back_paint: Image.Image = field(default_factory=lambda: Image.new("RGBA", (DESIGN_W, DESIGN_H), (0, 0, 0, 0)))
+    uv_paint: Image.Image = field(default_factory=lambda: Image.new("RGBA", (1024, 1024), (0, 0, 0, 0)))
     stickers: List[StickerLayer] = field(default_factory=list)
+    uv_stickers: List[UVStickerLayer] = field(default_factory=list)
 
 
 def default_team_slots() -> List[KitSlotState]:
@@ -152,16 +172,22 @@ def default_team_slots() -> List[KitSlotState]:
         slot_label="Jugador 1 (Local)",
         is_gk=False,
         description="Home (pa)",
-        base_color=(195, 28, 38),
-        pattern_type="v_stripes",
-        pattern_color=(245, 245, 245),
-        sleeve_color=(195, 28, 38),
+        base_color=(245, 245, 245),
+        pattern_type="solid",
+        pattern_color=(20, 20, 20),
+        collar_color=(245, 245, 245),
+        sleeve_color=(245, 245, 245),
         cuff_color=(245, 245, 245),
-        shorts_color=(22, 32, 62),
-        shorts_accent=(245, 245, 245),
-        socks_color=(195, 28, 38),
-        socks_accent=(245, 245, 245),
-        back_box_color=(195, 28, 38),
+        shorts_color=(245, 245, 245),
+        shorts_accent=(20, 20, 20),
+        shorts_style="solid",
+        socks_color=(245, 245, 245),
+        socks_accent=(20, 20, 20),
+        socks_style="solid",
+        font_fill_color=(20, 20, 20),
+        font_outline_color=(245, 245, 245),
+        font_outline_width=0,
+        back_box_color=(245, 245, 245),
     )
     pb = QuickKitParams(
         slot_code="pb",
@@ -649,6 +675,13 @@ def build_kit_from_slot(slot: KitSlotState) -> Tuple[Image.Image, Image.Image, I
     params = slot.params
     out_w, out_h = params.out_w, params.out_h
 
+    if params.source_mode == "base_texture" and slot.base_all_image is not None:
+        all_png = slot.base_all_image.convert("RGB").resize((out_w, out_h), Image.Resampling.LANCZOS)
+        all_png = _apply_uv_overlays(all_png, slot)
+        f_torso = _extract_torso_from_all(all_png, is_back=False)
+        b_torso = _extract_torso_from_all(all_png, is_back=True)
+        return all_png, f_torso, b_torso, None, None
+
     if params.source_mode == "sheet" and slot.sheet_image is not None:
         from .kit_transformer import transform_sheet_to_pes6
 
@@ -682,6 +715,7 @@ def build_kit_from_slot(slot: KitSlotState) -> Tuple[Image.Image, Image.Image, I
                     is_front[..., None], _sample_bilinear(f_arr, fx, fy), _sample_bilinear(b_arr, bx, by)
                 )
                 all_png = Image.fromarray(np.clip(out_arr + 0.5, 0, 255).astype(np.uint8), "RGB")
+        all_png = _apply_uv_overlays(all_png, slot)
         return all_png, f_torso, b_torso, None, None
 
     f_trim: Optional[Image.Image] = None
@@ -808,6 +842,7 @@ def build_kit_from_slot(slot: KitSlotState) -> Tuple[Image.Image, Image.Image, I
         out[rows, cols] = socks_arr
 
     all_png = Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8), "RGB")
+    all_png = _apply_uv_overlays(all_png, slot)
     return all_png, f_torso, b_torso, f_trim, b_trim
 
 
@@ -952,6 +987,28 @@ def generate_config_txt(all_png: Image.Image, params: QuickKitParams) -> str:
     return "\r\n".join(lines) + "\r\n"
 
 
+def _save_pes6_indexed_png(im: Image.Image, path: Path):
+    """Save RGBA image as 8-bit paletted PNG with index 0 transparent (required by PES 6 kserv)."""
+    rgba = im.convert("RGBA")
+    arr = np.asarray(rgba)
+    alpha = arr[:, :, 3]
+    transparent_mask = alpha < 24
+
+    # Quantize RGB to 255 colors (indices 0..254), then shift by +1 so index 0 is reserved for transparent
+    q = rgba.convert("RGB").quantize(colors=255, method=Image.Quantize.MEDIANCUT)
+    q_arr = np.asarray(q, dtype=np.uint8)
+    out_idx = np.where(transparent_mask, 0, q_arr + 1).astype(np.uint8)
+
+    src_pal = q.getpalette() or [0] * (255 * 3)
+    new_pal = [0, 0, 0] + src_pal[: 255 * 3]
+    if len(new_pal) < 768:
+        new_pal.extend([0] * (768 - len(new_pal)))
+
+    out_im = Image.fromarray(out_idx, mode="P")
+    out_im.putpalette(new_pal)
+    out_im.save(path, format="PNG", transparency=0)
+
+
 def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParams) -> Tuple[Path, Path]:
     """Export all.png, config.txt, and optionally font/number PNGs to out_dir with backups."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -971,9 +1028,9 @@ def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParam
     cfg_path.write_text(generate_config_txt(all_png, params), encoding="windows-1252", errors="replace")
 
     if params.generate_font_files:
-        render_font_png(params).save(out_dir / "font.png", format="PNG")
-        render_numbers_png(params, (256, 128)).save(out_dir / "num_back.png", format="PNG")
-        render_numbers_png(params, (128, 64)).save(out_dir / "num_shorts.png", format="PNG")
+        _save_pes6_indexed_png(render_font_png(params), out_dir / "font.png")
+        _save_pes6_indexed_png(render_numbers_png(params, (256, 128)), out_dir / "num_back.png")
+        _save_pes6_indexed_png(render_numbers_png(params, (128, 64)), out_dir / "num_shorts.png")
 
     return png_path, cfg_path
 
@@ -987,3 +1044,295 @@ def export_team_slots(team_dir: Path, slots: List[KitSlotState]) -> Dict[str, Pa
         export_kit_folder(sub, all_png, slot.params)
         exported[slot.params.slot_code] = sub
     return exported
+
+
+def _extract_torso_from_all(all_png: Image.Image, is_back: bool = False) -> Image.Image:
+    """Extract a 2D front or back torso preview from a PES 6 all.png texture."""
+    w, h = all_png.size
+    arr = np.asarray(all_png.convert("RGB"), dtype=np.float32)
+    u_center = 413.5 if is_back else 157.5
+    u_vals = (np.linspace(u_center - 105.0, u_center + 105.0, DESIGN_W) % 512.0) * (w / 512.0)
+    v_vals = np.linspace(0.0, 90.0, DESIGN_H) * (h / 256.0)
+    uu, vv = np.meshgrid(u_vals, v_vals)
+    sampled = _sample_bilinear(arr, np.clip(uu, 0.0, w - 1.0), np.clip(vv, 0.0, h - 1.0))
+    return Image.fromarray(np.clip(sampled + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
+def _apply_uv_overlays(all_png: Image.Image, slot: KitSlotState) -> Image.Image:
+    """Composite 3D freehand UV paint and 3D-placed UV stickers onto all_png."""
+    has_paint = slot.uv_paint is not None and slot.uv_paint.getbbox() is not None
+    visible_stickers = [st for st in slot.uv_stickers if st.visible]
+    if not has_paint and not visible_stickers:
+        return all_png
+
+    comp = all_png.convert("RGBA")
+    w, h = comp.size
+
+    if has_paint and slot.uv_paint is not None:
+        paint_layer = slot.uv_paint if slot.uv_paint.size == (w, h) else slot.uv_paint.resize((w, h), Image.Resampling.LANCZOS)
+        comp.alpha_composite(paint_layer)
+
+    sx = w / 512.0
+    sy = h / 256.0
+    for st in visible_stickers:
+        target_w = max(8, int(round(st.size_u * sx)))
+        aspect = st.image.height / max(1, st.image.width)
+        target_h = max(8, int(round(target_w * aspect * (sy / sx) * (512.0 / 256.0) * 0.5)))
+        # Keep visual proportions balanced on PES 6 shirt/shorts/socks UV aspect
+        if st.part_group == "socks":
+            target_h = max(8, int(round(target_w * aspect)))
+        else:
+            target_h = max(8, int(round(target_w * aspect * 0.55)))
+        stamp = st.image.convert("RGBA").resize((target_w, target_h), Image.Resampling.LANCZOS)
+        if abs(st.rotation) > 0.1:
+            stamp = stamp.rotate(-st.rotation, resample=Image.Resampling.BICUBIC, expand=True)
+        cx = int(round(st.u_pes6 * sx))
+        cy = int(round(st.v_pes6 * sy))
+        px = cx - stamp.width // 2
+        py = cy - stamp.height // 2
+        comp.alpha_composite(stamp, dest=(px, py))
+
+    return comp.convert("RGB")
+
+
+def paint_uv_brush(
+    uv_paint: Image.Image,
+    u_pes6: float,
+    v_pes6: float,
+    radius_px: int,
+    color: Tuple[int, int, int, int],
+    erase: bool = False,
+):
+    """Paint or erase a circular brush dab on the 1024x1024 UV paint layer."""
+    paint_uv_stroke(uv_paint, u_pes6, v_pes6, u_pes6, v_pes6, radius_px, color, erase=erase)
+
+
+def paint_uv_stroke(
+    uv_paint: Image.Image,
+    u0: float,
+    v0: float,
+    u1: float,
+    v1: float,
+    radius_px: int,
+    color: Tuple[int, int, int, int],
+    erase: bool = False,
+):
+    """Paint or erase a smooth continuous stroke between (u0, v0) and (u1, v1) in PES 6 UV space."""
+    w, h = uv_paint.size
+    du = u1 - u0
+    dv = v1 - v0
+    # Avoid drawing a giant line across UV wrap seams (u=0..512)
+    if abs(du) > 90.0 or abs(dv) > 55.0:
+        u0, v0 = u1, v1
+        du, dv = 0.0, 0.0
+
+    r_x = max(1, int(round(radius_px)))
+    r_y = max(1, int(round(radius_px * 0.65)))
+    draw = ImageDraw.Draw(uv_paint)
+    fill = (0, 0, 0, 0) if erase else color
+
+    dist_px = math.hypot(du * (w / 512.0), dv * (h / 256.0))
+    steps = max(1, int(math.ceil(dist_px / max(1.0, radius_px * 0.35))))
+    for i in range(steps + 1):
+        t = i / float(steps)
+        cx = int(round(((u0 + du * t) / 512.0) * w))
+        cy = int(round(((v0 + dv * t) / 256.0) * h))
+        draw.ellipse((cx - r_x, cy - r_y, cx + r_x, cy + r_y), fill=fill)
+
+
+def sticker_uv_bbox(st: UVStickerLayer) -> Tuple[float, float, float, float]:
+    """Return (u_min, v_min, u_max, v_max) in PES 6 512x256 units for a UVStickerLayer."""
+    aspect = st.image.height / max(1, st.image.width)
+    half_u = max(4.0, st.size_u * 0.5)
+    # Visual aspect ratio in PES 6 UV coordinates (1024x1024 -> sx=2, sy=4)
+    if st.part_group == "socks":
+        half_v = half_u * aspect * 0.5
+    else:
+        half_v = half_u * aspect * 0.55
+    return (st.u_pes6 - half_u, st.v_pes6 - half_v, st.u_pes6 + half_u, st.v_pes6 + half_v)
+
+
+def hit_test_uv_sticker(
+    stickers: List[UVStickerLayer],
+    u_pes6: float,
+    v_pes6: float,
+    selected_idx: int = -1,
+) -> Tuple[int, str]:
+    """Hit-test UV stickers and selection handles.
+
+    Returns (sticker_index, action) where action is 'resize' | 'rotate' | 'move' | 'none'.
+    """
+    if 0 <= selected_idx < len(stickers) and stickers[selected_idx].visible:
+        st = stickers[selected_idx]
+        u0, v0, u1, v1 = sticker_uv_bbox(st)
+        tol_u = max(4.5, (u1 - u0) * 0.16)
+        tol_v = max(3.5, (v1 - v0) * 0.18)
+        # Rotation handle above top center
+        rot_u = st.u_pes6
+        rot_v = v0 - max(5.0, (v1 - v0) * 0.28)
+        if abs(u_pes6 - rot_u) <= tol_u and abs(v_pes6 - rot_v) <= tol_v:
+            return selected_idx, "rotate"
+        # 4 corner resize handles
+        for cu, cv in ((u0, v0), (u1, v0), (u0, v1), (u1, v1)):
+            if abs(u_pes6 - cu) <= tol_u and abs(v_pes6 - cv) <= tol_v:
+                return selected_idx, "resize"
+
+    for idx in range(len(stickers) - 1, -1, -1):
+        st = stickers[idx]
+        if not st.visible:
+            continue
+        u0, v0, u1, v1 = sticker_uv_bbox(st)
+        pad_u = 2.5
+        pad_v = 2.0
+        if (u0 - pad_u) <= u_pes6 <= (u1 + pad_u) and (v0 - pad_v) <= v_pes6 <= (v1 + pad_v):
+            return idx, "move"
+    return -1, "none"
+
+
+def import_part_texture(slot: KitSlotState, part_group: str, img: Image.Image, current_all: Optional[Image.Image] = None):
+    """Import an external PNG/JPG texture onto the full kit or an isolated garment UV region."""
+    w = slot.params.out_w
+    h = slot.params.out_h
+    if part_group == "full":
+        slot.base_all_image = img.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
+        slot.params.source_mode = "base_texture"
+        return
+
+    base = (current_all or slot.base_all_image)
+    if base is None:
+        base_all = Image.new("RGB", (w, h), slot.params.base_color)
+    else:
+        base_all = base.convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
+
+    sx, sy = w / 512.0, h / 256.0
+    src = img.convert("RGB")
+    if part_group == "shirt":
+        # Paste onto torso (v 0..90) and sleeves (v 160..256, u 0..389)
+        torso_h = int(round(90.0 * sy))
+        base_all.paste(src.resize((w, torso_h), Image.Resampling.LANCZOS), (0, 0))
+        sl_w = int(round(389.0 * sx))
+        sl_y = int(round(160.0 * sy))
+        base_all.paste(src.resize((sl_w, h - sl_y), Image.Resampling.LANCZOS), (0, sl_y))
+    elif part_group == "shorts":
+        sh_w = int(round(456.0 * sx))
+        sh_y0 = int(round(90.0 * sy))
+        sh_y1 = int(round(160.0 * sy))
+        base_all.paste(src.resize((sh_w, sh_y1 - sh_y0), Image.Resampling.LANCZOS), (0, sh_y0))
+    elif part_group == "socks":
+        sk_x0 = int(round(389.0 * sx))
+        sk_y0 = int(round(160.0 * sy))
+        base_all.paste(src.resize((w - sk_x0, h - sk_y0), Image.Resampling.LANCZOS), (sk_x0, sk_y0))
+
+    slot.base_all_image = base_all
+    slot.params.source_mode = "base_texture"
+
+
+def render_3d_preview_texture(
+    all_png: Image.Image,
+    params: QuickKitParams,
+    show_numbers: bool = True,
+    stickers: Optional[List[UVStickerLayer]] = None,
+    selected_sticker_idx: int = -1,
+) -> Image.Image:
+    """Return an RGBA texture for the 3D viewer with live name/number and selection gizmo overlaid."""
+    tex = all_png.convert("RGBA")
+    w, h = tex.size
+    sx, sy = w / 512.0, h / 256.0
+    draw = ImageDraw.Draw(tex)
+
+    if stickers and 0 <= selected_sticker_idx < len(stickers) and stickers[selected_sticker_idx].visible:
+        st = stickers[selected_sticker_idx]
+        u0, v0, u1, v1 = sticker_uv_bbox(st)
+        x0, y0, x1, y1 = int(u0 * sx), int(v0 * sy), int(u1 * sx), int(v1 * sy)
+        gizmo_col = (56, 189, 248, 255)
+        draw.rectangle((x0, y0, x1, y1), outline=gizmo_col, width=max(2, int(round(1.5 * sx))))
+        # 4 corner resize handles
+        hr = max(4, int(round(2.6 * sx)))
+        for cx, cy in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+            draw.rectangle((cx - hr, cy - hr, cx + hr, cy + hr), fill=(255, 255, 255, 255), outline=gizmo_col, width=2)
+        # Top rotation handle
+        rx = (x0 + x1) // 2
+        ry = y0 - max(14, int(round((y1 - y0) * 0.28)))
+        draw.line((rx, y0, rx, ry), fill=gizmo_col, width=2)
+        draw.ellipse((rx - hr, ry - hr, rx + hr, ry + hr), fill=(250, 204, 21, 255), outline=gizmo_col, width=2)
+
+    if not show_numbers:
+        return tex
+
+    fill_col = (*params.font_fill_color, 255)
+    out_col = (*params.font_outline_color, 255)
+    stroke_w = max(0, int(params.font_outline_width))
+
+    # 1. Back name (u centered at 413.5)
+    if params.name_location != "off" and params.sample_name.strip():
+        name_txt = params.sample_name.strip().upper()[:14]
+        name_font = _load_font(params.font_path, max(12, int(round(13 * sy))))
+        name_v = 17.0 if params.name_location == "top" else 74.0
+        if params.name_shape in ("type2", "type3") and len(name_txt) > 1:
+            arc_amp = 4.5 if params.name_shape == "type2" else 7.5
+            total_span = min(115.0, len(name_txt) * 10.5)
+            for idx, ch in enumerate(name_txt):
+                frac = (idx / max(1, len(name_txt) - 1)) * 2.0 - 1.0  # -1..1
+                ch_u = 413.5 + frac * (total_span * 0.5)
+                ch_v = name_v + (frac * frac) * arc_amp
+                draw.text(
+                    (int(ch_u * sx), int(ch_v * sy)),
+                    ch,
+                    font=name_font,
+                    fill=fill_col,
+                    stroke_width=stroke_w,
+                    stroke_fill=out_col,
+                    anchor="mm",
+                )
+        else:
+            draw.text(
+                (int(413.5 * sx), int(name_v * sy)),
+                name_txt,
+                font=name_font,
+                fill=fill_col,
+                stroke_width=stroke_w,
+                stroke_fill=out_col,
+                anchor="mm",
+            )
+
+    # 2. Back shirt number (u centered at 413.5)
+    num_txt = (params.sample_number.strip() or "10")[:2]
+    if params.shirt_number_location != "off":
+        num_font = _load_font(params.font_path, max(24, int(round(36 * sy))))
+        num_v = 34.0 if params.shirt_number_location == "top" else 48.0
+        draw.text(
+            (int(413.5 * sx), int(num_v * sy)),
+            num_txt,
+            font=num_font,
+            fill=fill_col,
+            stroke_width=max(1, stroke_w),
+            stroke_fill=out_col,
+            anchor="mm",
+        )
+
+    # 3. Shorts number (left leg u=114, right leg u=342, or front-outer sides)
+    if params.shorts_number_location != "off":
+        sh_font = _load_font(params.font_path, max(14, int(round(16 * sy))))
+        sh_v = 142.0
+        if params.shorts_number_location in ("left", "both"):
+            draw.text(
+                (int(306.0 * sx), int(sh_v * sy)),
+                num_txt,
+                font=sh_font,
+                fill=fill_col,
+                stroke_width=max(1, stroke_w),
+                stroke_fill=out_col,
+                anchor="mm",
+            )
+        if params.shorts_number_location in ("right", "both"):
+            draw.text(
+                (int(78.0 * sx), int(sh_v * sy)),
+                num_txt,
+                font=sh_font,
+                fill=fill_col,
+                stroke_width=max(1, stroke_w),
+                stroke_fill=out_col,
+                anchor="mm",
+            )
+
+    return tex

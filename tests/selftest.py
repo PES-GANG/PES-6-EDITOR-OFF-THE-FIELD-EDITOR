@@ -152,7 +152,26 @@ def test_kit_transformer_roundtrip():
     ur, ug, ub = unfolded.getpixel(((fx0 + fx1) // 2, (fy0 + fy1) // 2))
     assert ur > 180 and ug < 60, f"Unfolded front mismatch: {(ur, ug, ub)}"
 
-    print("OK: Kit Transformer (Photoshop <-> PES 6) round-trip verified")
+    # Per-garment Blender templates (Polera-only, Short-only, Medias-only)
+    from pes6otpe.kit_transformer import apply_blender_template_to_pes6, build_blender_template_from_pes6
+
+    tpl_shirt = build_blender_template_from_pes6(all_png, "PES6_Polera")
+    assert tpl_shirt.size == (1600, 1400)
+    tpl_short = build_blender_template_from_pes6(all_png, "PES6_Short")
+    assert tpl_short.size == (1200, 900)
+    tpl_socks = build_blender_template_from_pes6(all_png, "PES6_Medias")
+    assert tpl_socks.size == (1200, 900)
+
+    # Painting front of Polera green must update shirt front while leaving shorts intact
+    d_sh = ImageDraw.Draw(tpl_shirt)
+    d_sh.rectangle((250, 250, 550, 650), fill=(20, 210, 60))
+    merged = apply_blender_template_to_pes6(all_png, tpl_shirt, "PES6_Polera")
+    mr, mg, mb = merged.getpixel((int(157.5 * 2), int(45 * 4)))
+    sr, sg, sb = merged.getpixel((int(100 * 2), int(125 * 4)))
+    assert mg > 170 and mr < 60, f"Polera merge mismatch: {(mr, mg, mb)}"
+    assert sb < 80 and sr < 60, f"Shorts should remain untouched: {(sr, sg, sb)}"
+
+    print("OK: Kit Transformer (Photoshop & Per-Garment Blender Templates) verified")
 
 
 def test_gui_smoke():
@@ -171,11 +190,40 @@ def test_gui_smoke():
     kt._add_slot(is_gk=True)
     assert [s.params.slot_code for s in kt.slots] == ["pa", "pb", "ga", "gb", "pc", "gc"]
 
-    # Verify streamlined 3 sub-tabs: Kit Transformer, Mangas/Short, Fuente y Espalda
-    assert kt.subtabs.count() == 3
+    # Verify 6 sub-tabs: Polera, Short, Medias, Logos PNG, Dorsal / Fuente, Photoshop
+    assert kt.subtabs.count() == 6
 
-    # Switch back to pa and load Photoshop template into Kit Transformer
+    # Test 3D sleeve length + 3D window switching + UV brush + UV sticker + base texture import
     kt.cmb_slot.setCurrentIndex(0)
+    kt._set_3d_window("shorts", sync_btn=True)
+    kt._set_3d_window("socks", sync_btn=True)
+    kt._set_3d_window("shirt", sync_btn=True)
+    kt.cmb_sleeve_len.setCurrentIndex(2)  # long sleeves
+    assert kt.current_slot().params.sleeve_length == "long"
+
+    from pes6otpe.kit_builder import UVStickerLayer, hit_test_uv_sticker, paint_uv_stroke, render_3d_preview_texture
+    paint_uv_stroke(kt.current_slot().uv_paint, 150.0, 40.0, 165.0, 40.0, 10, (20, 20, 20, 255))
+    assert kt.current_slot().uv_paint.getbbox() is not None
+    st = UVStickerLayer(name="logo.png", image=_make_brand_png(), part_group="shirt", u_pes6=157.5, v_pes6=32.0, size_u=34.0)
+    kt.current_slot().uv_stickers.append(st)
+    kt._refresh_sticker_list(select_idx=0)
+    kt._rebuild_current_slot()
+
+    # Test hit-test & live 3D drag-move + drag-resize
+    idx_hit, act = hit_test_uv_sticker(kt.current_slot().uv_stickers, 157.5, 32.0, selected_idx=0)
+    assert idx_hit == 0 and act == "move"
+    kt.btn_tool_select.setChecked(True)
+    kt._on_3d_uv_clicked("shirt", 157.5, 32.0)
+    kt._on_3d_uv_dragged("shirt", 172.0, 38.0)
+    kt._on_3d_uv_released()
+    assert abs(st.u_pes6 - 172.0) < 0.1 and abs(st.v_pes6 - 38.0) < 0.1
+
+    tex_3d = render_3d_preview_texture(
+        kt._last_all_png, kt.current_slot().params, show_numbers=True,
+        stickers=kt.current_slot().uv_stickers, selected_sticker_idx=0,
+    )
+    assert tex_3d.size == (1024, 1024)
+
     with tempfile.TemporaryDirectory(prefix="pes6otpe_gui4_") as td:
         sh_path = Path(td) / "sheet.png"
         generate_photoshop_template().save(sh_path)
@@ -183,13 +231,12 @@ def test_gui_smoke():
         assert kt.current_slot().params.source_mode == "sheet"
         assert kt.current_slot().sheet_image is not None
 
-    kt.rb_side_back.setChecked(True)
     kt._rebuild_current_slot()
     assert not kt.lbl_mini.pixmap().isNull()
     assert not kt.lbl_uv.pixmap().isNull()
 
     win.close()
-    print("OK: PySide6 GUI v0.0.4 smoke test")
+    print("OK: PySide6 GUI + 3D Kit Studio smoke test")
 
 
 if __name__ == "__main__":

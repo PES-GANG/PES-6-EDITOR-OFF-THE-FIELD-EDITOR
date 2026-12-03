@@ -525,3 +525,314 @@ def transform_pes6_to_sheet(all_png: Image.Image) -> Image.Image:
     paste_masked("socks", sample_uv(uu, vv))
 
     return sheet
+
+
+# ==============================================================================
+# Per-Garment Clean Templates for Blender Kit Studio (Polera / Short / Medias / ALL)
+# ==============================================================================
+
+BLENDER_LAYOUTS: Dict[str, Tuple[int, int, Dict[str, Tuple[int, int, int, int]]]] = {
+    "PES6_Polera": (
+        1600,
+        1400,
+        {
+            "front": (60, 76, 770, 836),
+            "back": (830, 76, 1540, 836),
+            "sleeve_l": (130, 916, 700, 1360),
+            "sleeve_r": (900, 916, 1470, 1360),
+        },
+    ),
+    "PES6_Short": (
+        1200,
+        900,
+        {
+            "shorts_r": (80, 90, 560, 830),
+            "shorts_l": (640, 90, 1120, 830),
+        },
+    ),
+    "PES6_Medias": (
+        1200,
+        900,
+        {
+            "sock_r": (110, 90, 550, 830),
+            "sock_l": (650, 90, 1090, 830),
+        },
+    ),
+    "ALL": (
+        2048,
+        1536,
+        {
+            "front": (64, 88, 960, 868),
+            "back": (1088, 88, 1984, 868),
+            "sleeve_l": (64, 964, 480, 1464),
+            "sleeve_r": (544, 964, 960, 1464),
+            "shorts_r": (1088, 964, 1288, 1464),
+            "shorts_l": (1304, 964, 1504, 1464),
+            "sock_r": (1568, 964, 1768, 1464),
+            "sock_l": (1784, 964, 1984, 1464),
+        },
+    ),
+}
+
+BLENDER_TITLES: Dict[str, str] = {
+    "front": "FRENTE POLERA (Cuello ↑ / Ruedo ↓)",
+    "back": "ESPALDA POLERA (Cuello ↑ / Ruedo ↓)",
+    "sleeve_l": "MANGA IZQUIERDA (Hombro ↑ / Puño ↓)",
+    "sleeve_r": "MANGA DERECHA (Hombro ↑ / Puño ↓)",
+    "shorts_r": "SHORT PIERNA DER. (Cintura ↑ / Ruedo ↓)",
+    "shorts_l": "SHORT PIERNA IZQ. (Cintura ↑ / Ruedo ↓)",
+    "sock_r": "MEDIA DERECHA (Arriba ↑ / Pie ↓)",
+    "sock_l": "MEDIA IZQUIERDA (Arriba ↑ / Pie ↓)",
+}
+
+# Exact normalized UV inner span (nx0, ny0, nx1, ny1) inside each box shared 1:1 with Blender 3D UVs
+BLENDER_INNER_SPAN: Dict[str, Tuple[float, float, float, float]] = {
+    "front": (0.12, 0.04, 0.88, 0.97),
+    "back": (0.12, 0.04, 0.88, 0.97),
+    "sleeve_l": (0.10, 0.06, 0.90, 0.95),
+    "sleeve_r": (0.10, 0.06, 0.90, 0.95),
+    "shorts_r": (0.08, 0.05, 0.92, 0.95),
+    "shorts_l": (0.08, 0.05, 0.92, 0.95),
+    "sock_r": (0.12, 0.05, 0.88, 0.95),
+    "sock_l": (0.12, 0.05, 0.88, 0.95),
+}
+
+
+def _blender_part_polygon(key: str, w: int, h: int) -> List[Tuple[int, int]]:
+    def pt(nx: float, ny: float) -> Tuple[int, int]:
+        return (int(round(nx * w)), int(round(ny * h)))
+
+    if key in ("front", "back"):
+        return _garment_polygon(key, w, h)
+    if key in ("sleeve_l", "sleeve_r"):
+        return _garment_polygon(key, w, h)
+    if key in ("shorts_r", "shorts_l"):
+        return [
+            pt(0.10, 0.04), pt(0.90, 0.04),
+            pt(0.95, 0.35), pt(0.93, 0.96),
+            pt(0.07, 0.96), pt(0.05, 0.35),
+        ]
+    # sock_r / sock_l: clean straight athletic sock tube so stripes/logos are easy to read
+    return [
+        pt(0.14, 0.04), pt(0.86, 0.04),
+        pt(0.88, 0.35), pt(0.84, 0.96),
+        pt(0.16, 0.96), pt(0.12, 0.35),
+    ]
+
+
+def build_blender_template_from_pes6(all_png: Image.Image, focus_part: str = "PES6_Polera") -> Image.Image:
+    """Create a clean, isolated 2D template containing ONLY the active garment for Blender Texture Paint."""
+    if focus_part not in BLENDER_LAYOUTS:
+        focus_part = "PES6_Polera"
+    tw, th, boxes = BLENDER_LAYOUTS[focus_part]
+    tpl = Image.new("RGB", (tw, th), SHEET_BG_RGB)
+    draw = ImageDraw.Draw(tpl)
+    f_hdr = _load_ui_font(24)
+    f_lbl = _load_ui_font(20)
+
+    titles_map = {
+        "PES6_Polera": "PLANTILLA POLERA + MANGAS",
+        "PES6_Short": "PLANTILLA SHORT",
+        "PES6_Medias": "PLANTILLA MEDIAS",
+        "ALL": "PLANTILLA KIT COMPLETO",
+    }
+    draw.text((60, 16), f"PES 6: OTPE — {titles_map[focus_part]}", fill=(226, 232, 240), font=f_hdr)
+
+    src = np.asarray(all_png.convert("RGB"), dtype=np.float32)
+    sh, sw = src.shape[:2]
+
+    def sample_box(key: str, bw: int, bh: int) -> Image.Image:
+        nx0, ny0, nx1, ny1 = BLENDER_INNER_SPAN[key]
+        tx = np.clip((np.linspace(0.0, 1.0, bw) - nx0) / (nx1 - nx0), 0.0, 1.0)
+        ty = np.clip((np.linspace(0.0, 1.0, bh) - ny0) / (ny1 - ny0), 0.0, 1.0)
+        xx, yy = np.meshgrid(tx, ty)
+
+        if key == "front":
+            u_512 = 29.5 + xx * 256.0
+            v_256 = yy * 90.0
+        elif key == "back":
+            u_512 = 285.5 + xx * 256.0
+            v_256 = yy * 90.0
+        elif key == "sleeve_l":
+            u_512 = 195.0 + xx * (389.0 - 195.0)
+            v_256 = 252.0 - yy * 92.0
+        elif key == "sleeve_r":
+            u_512 = 0.0 + xx * 195.0
+            v_256 = 252.0 - yy * 92.0
+        elif key == "shorts_r":
+            u_512 = (42.0 + (xx - 0.5) * 228.0) % 228.0
+            v_256 = 90.0 + yy * 70.0
+        elif key == "shorts_l":
+            u_512 = 228.0 + ((42.0 + (xx - 0.5) * 228.0) % 228.0)
+            v_256 = 90.0 + yy * 70.0
+        elif key == "sock_r":
+            u_512 = 512.0 - yy * (512.0 - 389.0)
+            v_256 = 160.0 + xx * 48.0
+        else:  # sock_l
+            u_512 = 512.0 - yy * (512.0 - 389.0)
+            v_256 = 208.0 + xx * 48.0
+
+        px = (u_512 % 512.0) / 512.0 * sw
+        py = np.clip(v_256, 0.0, 255.99) / 256.0 * sh
+        arr = _sample_bilinear(src, px, py)
+        return Image.fromarray(np.clip(arr + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+    for key, (x0, y0, x1, y1) in boxes.items():
+        bw, bh = x1 - x0, y1 - y0
+        draw.rectangle((x0 - 4, y0 - 4, x1 + 4, y1 + 4), fill=(30, 38, 52), outline=(94, 112, 138), width=2)
+        draw.text((x0, y0 - 30), BLENDER_TITLES[key], fill=(125, 211, 252), font=f_lbl)
+        poly = _blender_part_polygon(key, bw, bh)
+        mask_im = Image.new("L", (bw, bh), 0)
+        ImageDraw.Draw(mask_im).polygon(poly, fill=255)
+        patch = sample_box(key, bw, bh)
+        tpl.paste(patch, (x0, y0), mask=mask_im)
+        poly_abs = [(x0 + px, y0 + py) for px, py in poly]
+        draw.line(poly_abs + [poly_abs[0]], fill=(56, 189, 248), width=3)
+
+        # Exterior zone markers (drawn strictly outside the garment mask so they never bleed into all.png)
+        f_sm = _load_ui_font(15)
+        if key in ("front", "back"):
+            sh_y = y0 + int(bh * 0.21)
+            draw.line([(x0 + 2, sh_y), (x0 + int(bw * 0.08), sh_y)], fill=(250, 204, 21), width=3)
+            draw.line([(x1 - int(bw * 0.08), sh_y), (x1 - 2, sh_y)], fill=(250, 204, 21), width=3)
+            draw.text((x0 + 6, y0 + 6), "HOMBROS", fill=(250, 204, 21), font=f_sm)
+            draw.text((x1 - 86, y0 + 6), "HOMBROS", fill=(250, 204, 21), font=f_sm)
+            draw.text((x0 + bw // 2 - 32, y0 + 6), "CUELLO", fill=(148, 163, 184), font=f_sm)
+            draw.text((x0 + 6, y0 + bh // 2), "COST.", fill=(148, 163, 184), font=f_sm)
+            draw.text((x1 - 52, y0 + bh // 2), "COST.", fill=(148, 163, 184), font=f_sm)
+        elif key in ("sleeve_l", "sleeve_r"):
+            cuff_y = y0 + int(bh * 0.85)
+            draw.line([(x0 + 2, cuff_y), (x0 + int(bw * 0.12), cuff_y)], fill=(250, 204, 21), width=3)
+            draw.line([(x1 - int(bw * 0.12), cuff_y), (x1 - 2, cuff_y)], fill=(250, 204, 21), width=3)
+            draw.text((x0 + 6, y0 + 6), "HOMBRO ↑", fill=(250, 204, 21), font=f_sm)
+            draw.text((x0 + 6, y1 - 24), "PUÑO ↓", fill=(250, 204, 21), font=f_sm)
+        elif key in ("shorts_r", "shorts_l"):
+            draw.text((x0 + 6, y0 + 6), "CINTURA ↑", fill=(250, 204, 21), font=f_sm)
+            draw.text((x0 + 6, y1 - 24), "RUEDO ↓", fill=(148, 163, 184), font=f_sm)
+        elif key in ("sock_r", "sock_l"):
+            draw.text((x0 + 6, y0 + 6), "ARRIBA ↑", fill=(250, 204, 21), font=f_sm)
+            draw.text((x0 + 6, y1 - 24), "PIE ↓", fill=(148, 163, 184), font=f_sm)
+
+    return tpl
+
+
+def apply_blender_template_to_pes6(
+    base_all_png: Image.Image,
+    edited_tpl: Image.Image,
+    focus_part: str = "PES6_Polera",
+    seam_blend: float = 6.0,
+) -> Image.Image:
+    """Fold ONLY the edited garment template back onto `base_all_png` with 1:1 UV correspondence."""
+    if focus_part not in BLENDER_LAYOUTS:
+        focus_part = "PES6_Polera"
+    tw, th, boxes = BLENDER_LAYOUTS[focus_part]
+    tpl_rgb = edited_tpl.convert("RGB")
+    if tpl_rgb.size != (tw, th):
+        tpl_rgb = tpl_rgb.resize((tw, th), Image.Resampling.LANCZOS)
+
+    out_w, out_h = base_all_png.size
+    out = np.asarray(base_all_png.convert("RGB"), dtype=np.float32).copy()
+
+    def crop_inner(key: str, res_w: int = 512, res_h: int = 512) -> np.ndarray:
+        x0, y0, x1, y1 = boxes[key]
+        bw, bh = x1 - x0, y1 - y0
+        raw = np.asarray(tpl_rgb.crop((x0, y0, x1, y1)), dtype=np.float32)
+        poly = _blender_part_polygon(key, bw, bh)
+        mask_im = Image.new("L", (bw, bh), 0)
+        ImageDraw.Draw(mask_im).polygon(poly, fill=255)
+        mask = np.asarray(mask_im) > 127
+
+        nx0, ny0, nx1, ny1 = BLENDER_INNER_SPAN[key]
+        tx = np.linspace(nx0, nx1, res_w, dtype=np.float32) * bw
+        ty = np.linspace(ny0, ny1, res_h, dtype=np.float32) * bh
+        sx, sy = np.meshgrid(tx, ty)
+
+        # Clamp vertical sampling inside silhouette (protects collar dip from dark background)
+        y_first = np.zeros(bw, dtype=np.float32)
+        y_last = np.full(bw, float(bh - 1), dtype=np.float32)
+        for col in range(bw):
+            ys = np.where(mask[:, col])[0]
+            if ys.size > 10:
+                y_first[col] = float(ys[0]) + 5.0
+                y_last[col] = float(ys[-1]) - 5.0
+        sx_i = np.clip(np.round(sx).astype(int), 0, bw - 1)
+        sy = np.clip(sy, y_first[sx_i], y_last[sx_i])
+
+        # Clamp horizontal sampling inside silhouette per row
+        x_first = np.zeros(bh, dtype=np.float32)
+        x_last = np.full(bh, float(bw - 1), dtype=np.float32)
+        for row in range(bh):
+            xs = np.where(mask[row])[0]
+            if xs.size > 10 and np.where(np.diff(xs) > 2)[0].size == 0:
+                x_first[row] = float(xs[0]) + 5.0
+                x_last[row] = float(xs[-1]) - 5.0
+            else:
+                x_first[row] = nx0 * bw + 4.0
+                x_last[row] = nx1 * bw - 4.0
+        sy_i = np.clip(np.round(sy).astype(int), 0, bh - 1)
+        sx = np.clip(sx, x_first[sy_i], x_last[sy_i])
+
+        return _sample_bilinear(raw, sx, sy)
+
+    if "front" in boxes and "back" in boxes:
+        f_arr = crop_inner("front", 512, 512)
+        b_arr = crop_inner("back", 512, 512)
+        fh, fw = f_arr.shape[:2]
+        g = _grid(out_w, out_h, 0.0, 512.0, 0.0, 90.0)
+        if g is not None:
+            rows, cols, uu, vv = g
+            tv = vv / 90.0
+            a = (uu - 29.5) % 512.0
+            is_front = a < 256.0
+            fx = np.clip((a / 256.0) * fw, 0.0, fw - 1.0)
+            fy = np.clip(tv * fh, 0.0, fh - 1.0)
+            bx = np.clip(((a - 256.0) / 256.0) * fw, 0.0, fw - 1.0)
+            body = np.where(is_front[..., None], _sample_bilinear(f_arr, fx, fy), _sample_bilinear(b_arr, bx, fy))
+            if seam_blend > 0.5:
+                d_seam = np.minimum(np.minimum(a, np.abs(a - 256.0)), 512.0 - a)
+                w_seam = np.clip(1.0 - d_seam / seam_blend, 0.0, 1.0) * 0.5
+                f_edge = _sample_bilinear(f_arr, np.where(a < 128.0, 0.5, fw - 1.5), fy)
+                b_edge = _sample_bilinear(b_arr, np.where(a < 128.0, fw - 1.5, 0.5), fy)
+                body = body * (1.0 - w_seam[..., None]) + (0.5 * f_edge + 0.5 * b_edge) * w_seam[..., None]
+            out[rows, cols] = body
+
+    if "sleeve_l" in boxes and "sleeve_r" in boxes:
+        sl_arr = crop_inner("sleeve_l", 384, 384)
+        sr_arr = crop_inner("sleeve_r", 384, 384)
+        for u0, u1, arr in ((0.0, 195.0, sr_arr), (195.0, 389.0, sl_arr)):
+            ah, aw = arr.shape[:2]
+            g = _grid(out_w, out_h, u0, u1, 160.0, 256.0)
+            if g is not None:
+                rows, cols, uu, vv = g
+                tu = (uu - u0) / (u1 - u0)
+                tv_sh_to_cuff = 1.0 - np.clip((vv - 160.0) / 92.0, 0.0, 1.0)
+                out[rows, cols] = _sample_bilinear(arr, np.clip(tu * aw, 0.0, aw - 1.0), np.clip(tv_sh_to_cuff * ah, 0.0, ah - 1.0))
+
+    if "shorts_r" in boxes and "shorts_l" in boxes:
+        shr_arr = crop_inner("shorts_r", 384, 384)
+        shl_arr = crop_inner("shorts_l", 384, 384)
+        for u0, arr in ((0.0, shr_arr), (228.0, shl_arr)):
+            lh, lw = arr.shape[:2]
+            g = _grid(out_w, out_h, u0, u0 + 228.0, 90.0, 160.0)
+            if g is not None:
+                rows, cols, uu, vv = g
+                d = ((uu - u0 - 42.0) / 228.0 + 0.5) % 1.0
+                sx = np.clip(d * lw, 0.0, lw - 1.0)
+                sy = np.clip(((vv - 90.0) / 70.0) * lh, 0.0, lh - 1.0)
+                out[rows, cols] = _sample_bilinear(arr, sx, sy)
+
+    if "sock_r" in boxes and "sock_l" in boxes:
+        skr_arr = crop_inner("sock_r", 256, 384)
+        skl_arr = crop_inner("sock_l", 256, 384)
+        for v0, v1, arr in ((160.0, 208.0, skr_arr), (208.0, 256.0, skl_arr)):
+            sh_h, sh_w = arr.shape[:2]
+            g = _grid(out_w, out_h, 389.0, 512.0, v0, v1)
+            if g is not None:
+                rows, cols, uu, vv = g
+                t_top_to_foot = np.clip((512.0 - uu) / (512.0 - 389.0), 0.0, 1.0)
+                t_around = (vv - v0) / (v1 - v0)
+                out[rows, cols] = _sample_bilinear(
+                    arr, np.clip(t_around * sh_w, 0.0, sh_w - 1.0), np.clip(t_top_to_foot * sh_h, 0.0, sh_h - 1.0)
+                )
+
+    return Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8), "RGB")
