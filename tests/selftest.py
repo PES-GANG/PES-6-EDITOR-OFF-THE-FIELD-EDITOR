@@ -170,6 +170,49 @@ def test_back_name_number_layout():
     print("OK: Back name/number grid (32x64), font grid (14x2), kserv config values, contrast")
 
 
+def test_club_front_number_and_mono_names():
+    """Regression 0.0.16: no front number by default; names/numbers = 1 colour + alpha ramp (like real kits)."""
+    import numpy as np
+
+    from pes6otpe.kit_builder import generate_config_txt
+
+    # Clubs: no front number unless asked for (real PECH/Den kits all use "off").
+    cfg = generate_config_txt(Image.new("RGBA", (1024, 1024), (0, 150, 150, 255)), QuickKitParams())
+    assert "shirt.number.location = off" in cfg, cfg
+    assert "\r\r\n" not in cfg
+
+    # Brujas de Salamanca case: white name with a dark outline on a teal shirt.
+    params = QuickKitParams(
+        slot_code="pa", font_fill_color=(242, 246, 245), font_outline_color=(0, 57, 58), font_outline_width=2
+    )
+    all_png = Image.new("RGBA", (1024, 1024), (0, 150, 150, 255))
+    with tempfile.TemporaryDirectory(prefix="pes6otpe_mono_") as td:
+        out = Path(td) / "pa"
+        export_kit_folder(out, all_png, params)
+        assert b"\r\r\n" not in (out / "config.txt").read_bytes()
+        for fname in ("font.png", "num_back.png"):
+            with Image.open(out / fname) as im:
+                pal = im.getpalette()[:48]
+                trns = im.info["transparency"]
+                idx = np.asarray(im)
+            colours = {tuple(pal[i * 3:i * 3 + 3]) for i in range(16)}
+            assert colours == {(242, 246, 245)}, f"{fname}: more than one colour {colours}"
+            assert trns[0] == 0 and list(trns[1:]) == sorted(trns[1:]) and trns[15] == 255, f"{fname}: bad ramp"
+            assert idx.max() <= 15 and (idx == 15).sum() > 500, f"{fname}: glyphs not solid"
+
+    # Cap height: no letter (J, Q...) may stick out above the others.
+    font = np.asarray(render_font_png(QuickKitParams()))[:, :, 3] > 40
+    cw = 256 / 14.0
+    tops = []
+    for i in range(26):
+        col, row = i % 14, i // 14
+        ys, _ = np.where(font[row * 32:(row + 1) * 32, int(col * cw):int((col + 1) * cw)])
+        tops.append(ys.min())
+    assert max(tops) - min(tops) <= 2, f"uneven letter tops {tops}"
+
+    print("OK: Club kits without front number, 1-colour names/numbers, even cap height")
+
+
 def test_kit_transformer_roundtrip():
     tpl = generate_photoshop_template(with_subtle_guides=False)
     assert tpl.size == (SHEET_W, SHEET_H)
@@ -293,6 +336,7 @@ def test_gui_smoke():
 if __name__ == "__main__":
     test_core_and_designer()
     test_back_name_number_layout()
+    test_club_front_number_and_mono_names()
     test_kit_transformer_roundtrip()
     test_gui_smoke()
     print("ALL TESTS PASSED")

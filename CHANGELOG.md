@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.16 (2026-12-04)
+- **Fixed: every exported kit had a front number.** `shirt.number.location` now defaults to `off` (clubs never carry one; every real PECH club kit uses `off`). The GUI lists "Sin número adelante (off) — clubes" first; `center` / `topright` are marked as national-team options.
+- **Fixed: unreadable back names on Brujas de Salamanca and Colchagua.** `font.png` / `num_back.png` are now exported like real patch kits: **one colour + 16-step alpha ramp**. Before, fill + outline + anti-aliasing were quantized into 15 mixed colours with random alpha, so a contrasting outline (white on teal with dark border, black with white border) turned into blobs in-game. Outlines are no longer exported for back name/number (the export dialog explains it).
+- Letters with descenders (`J`, `Q`) no longer stick out above the other letters in `font.png`.
+- `config.txt` is written with `write_bytes`: on Windows `write_text` turned `\r\n` into `\r\r\n` (blank line after each key).
+- New regression test `test_club_front_number_and_mono_names`.
+
 ## 0.0.15 (2026-12-04)
 - **Fixed: kits exported by OTPE showed no player name/number on the back in-game** (verified against `kitserver6` source and real PECH PATCH 2026 / Den Patch 2026-27 kits):
   - `num_back.png` / `num_shorts.png` now use the real Kitserver 6 grid: **32×64 cells**, digits `0-4` in row 0 and `5-9` in row 1, only in `x = 0..160` (columns 5–7 stay empty). Earlier versions spread the 5 digits over the full 256 px (51 px cells), so the game sampled half-empty cells and the back number came out missing or as the wrong digit.

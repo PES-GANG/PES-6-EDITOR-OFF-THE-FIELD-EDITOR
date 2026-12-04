@@ -697,9 +697,9 @@ class KitsTab(QWidget):
 
         self.cmb_shirt_num = QComboBox()
         for label, val in (
-            ("Centro (center)", "center"),
-            ("Arriba derecha (topright)", "topright"),
-            ("Sin número frontal (off)", "off"),
+            ("Sin número adelante (off) — clubes", "off"),
+            ("Centro (center) — selecciones", "center"),
+            ("Arriba derecha (topright) — selecciones", "topright"),
         ):
             self.cmb_shirt_num.addItem(label, val)
         self.cmb_shirt_num.currentIndexChanged.connect(self._on_ui_changed)

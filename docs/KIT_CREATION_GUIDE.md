@@ -15,12 +15,14 @@ Si no se cumplen estas 3 reglas, PES 6 mostrará **errores gráficos** aunque el
    - `num_back.png`: `256×128`, grilla de **2 filas × 5 columnas** (`01234` arriba, `56789` abajo).
    - `num_shorts.png`: `256×128`, misma grilla `0-9` con rampa de alfa canónica en los 16 índices (`0..1` transparente, `2..15` alfa `21..255`) para `shorts.num-pal.<slot>`.
    - **Nunca** guardarlos como 32-bit `RGBA` ni como PNG de 8 bits con 255 colores: `kserv.dll` (`ApplyDIBTo4Bit` / `ApplyPalFromDIB`) solo copia las primeras **16 entradas de paleta** (`0x40` bytes) y trunca índices de 8 bits con `idx & 0x0F`, lo que corrompe o hace desaparecer los dorsales in-game.
-   - `pes6otpe.kit_builder.export_kit_folder()` ya aplica `_save_pes6_indexed_png()` y `_save_pes6_shorts_pal_png()` automáticamente.
+   - `pes6otpe.kit_builder.export_kit_folder()` ya aplica `_save_pes6_mono_ramp_png()` (font/num_back) y `_save_pes6_shorts_pal_png()` automáticamente.
 3. **Grillas de glifos (verificado con kits reales del PECH y Den Patch y con el código de `kitserver6`):**
    - `num_back.png` / `num_shorts.png`: celdas de **32×64**; `0-4` en la fila de arriba y `5-9` en la de abajo, **solo en `x = 0..160`** (la mitad derecha queda vacía). Si se reparten los 5 dígitos en los 256 px, el juego lee celdas vacías y el dorsal no aparece o sale otro número.
    - `font.png`: 14 columnas × 2 filas (`≈18,3 × 32` px), letras de ~21 px alineadas abajo.
    - Los glifos deben llenar la celda y contrastar con el color de la camiseta (un dorsal blanco sobre camiseta blanca "no existe").
-   - `kserv` **no tiene clave `font`**: carga `font.png` por nombre fijo. `shirt.number.location` es el número **frontal** (selecciones): `center|topright|off`.
+   - **`font.png` y `num_back.png` = UN solo color + rampa de 16 alfas** (índice `0` transparente, `1..15` el mismo RGB con alfa creciente hasta `255`). Así son **todos** los kits reales del PECH revisados (Vélez, River, Independiente, Unión, Platense…). **Nunca** contorno de otro color: con solo 16 entradas el contorno y los bordes se mezclan en tonos sueltos y el nombre sale como manchas ilegibles (caso Brujas de Salamanca: blanco con borde verde oscuro; Colchagua: negro con borde blanco).
+   - Todas las letras con la misma altura de mayúscula (una `J` o `Q` con descendente no debe sobresalir).
+   - `kserv` **no tiene clave `font`**: carga `font.png` por nombre fijo. `shirt.number.location` es el número **frontal**: en **clubes va `off`** (todos los kits reales del PECH); `center|topright` solo para selecciones.
 4. **`config.txt` en codificación `windows-1252` con saltos `\r\n`:**
    - Debe incluir:
      ```ini
@@ -29,7 +31,7 @@ Si no se cumplen estas 3 reglas, PES 6 mostrará **errores gráficos** aunque el
      collar = yes
      name.location = top
      name.shape = type1
-     shirt.number.location = center   # número FRONTAL (solo selecciones): center|topright|off
+     shirt.number.location = off      # número FRONTAL: off en clubes; center|topright solo selecciones
      shorts.number.location = left
      radar.color = FFFFFF
      shorts.color = FFFFFF
@@ -88,14 +90,13 @@ params = QuickKitParams(
     shorts_color=accent,
     socks_color=accent,
     font_fill_color=accent,
-    font_outline_color=primary,
-    font_outline_width=1,
+    font_outline_width=0,  # sin contorno: PES 6 usa 1 color + alfa
     generate_font_files=True,
     collar=True,
     model=33,
     name_location="top",
     name_shape="type1",
-    shirt_number_location="center",
+    shirt_number_location="off",  # clubes sin número adelante
     shorts_number_location="left",
 )
 
@@ -105,6 +106,6 @@ export_kit_folder(Path("salida/pa"), all_png, params)
 Al usar `export_kit_folder()`, obtendrás automáticamente:
 - `all.png` (`RGBA 1024×1024`)
 - `config.txt` (`windows-1252`)
-- `font.png` (`P` 4-bit `256×64`, 16 colores + `tRNS`)
-- `num_back.png` (`P` 4-bit `256×128`, 16 colores + `tRNS`)
+- `font.png` (`P` 4-bit `256×64`, 1 color + rampa de 16 alfas)
+- `num_back.png` (`P` 4-bit `256×128`, 1 color + rampa de 16 alfas)
 - `num_shorts.png` (`P` 4-bit `256×128`, 16 colores + `tRNS` rampa de alfa)

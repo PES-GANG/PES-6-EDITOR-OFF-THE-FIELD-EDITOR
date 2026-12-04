@@ -10,12 +10,13 @@ When creating or modifying **PES 6 Kitserver 6 kits** in this repository, **alwa
    - `num_back.png`: `256×128` (2 rows × 5 cols: `0-4` / `5-9`).
    - `num_shorts.png`: `256×128` (2 rows × 5 cols: `0-9`) using the canonical PES 6 16-entry alpha ramp (`indices 0..1` transparent `0`, `indices 2..15` increasing alpha `21..255`) for `shorts.num-pal.<slot_code>`.
    - **Never** save these as 32-bit `RGBA` or 8-bit 256-color PNG: `kserv.dll` (`ApplyDIBTo4Bit` / `ApplyPalFromDIB`) only copies the first **16 palette entries** (`0x40` bytes) and truncates 8-bit pixel indices with `idx & 0x0F`, which scrambles or hides numbers/names in-game.
-   - Always export via `pes6otpe.kit_builder.export_kit_folder()`, which automatically converts them with `_save_pes6_indexed_png()` and `_save_pes6_shorts_pal_png()`.
+   - `font.png` / `num_back.png` must be **ONE colour + 16-step alpha ramp** (index 0 transparent, 1..15 same RGB, rising alpha to 255), exactly like every real PECH kit. **No outline of another colour**: in 16 entries it degrades into blobs and the name is unreadable (Brujas de Salamanca / Colchagua, fixed in 0.0.16).
+   - Always export via `pes6otpe.kit_builder.export_kit_folder()`, which automatically converts them with `_save_pes6_mono_ramp_png()` and `_save_pes6_shorts_pal_png()`.
 3. **Glyph grids (verified against real PECH/Den Patch kits and `kitserver6` source):**
    - `num_back.png` / `num_shorts.png` (`256×128`): **32×64 cells**, `0-4` row 0 and `5-9` row 1, **only `x = 0..160`**. Never spread 5 digits across 256 px — the game samples 32 px cells and the back number disappears or shows the wrong digit.
    - `font.png` (`256×64`): 14 cols × 2 rows (`256/14 ≈ 18.3` × 32), bottom-aligned letters ~21 px tall.
    - Glyphs must fill their cells (never PIL's 6×11 bitmap font) and contrast with the shirt colour.
-   - `kserv` has **no `font` key**: it loads `font.png` by fixed name. `shirt.number.location` is the FRONT number (`center|topright|off`).
+   - `kserv` has **no `font` key**: it loads `font.png` by fixed name. `shirt.number.location` is the FRONT number: **`off` for clubs** (default; all real PECH club kits), `center|topright` only for national teams.
 4. **`config.txt` MUST be `windows-1252` with `\r\n` line endings** and include:
    - `numbers = "num_back.png"`
    - `shorts.num-pal.<slot_code> = "num_shorts.png"`

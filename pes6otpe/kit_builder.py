@@ -145,7 +145,8 @@ class QuickKitParams:
     collar: bool = True
     name_location: str = "top"  # "top" | "bottom" | "off"
     name_shape: str = "type1"  # "type1" (straight) | "type2" (slightly curved) | "type3" (curved)
-    shirt_number_location: str = "center"  # "center" | "topright" | "off" (front number, kserv only uses it for national teams)
+    # FRONT number. Clubs don't carry one (real PECH/Den kits all use "off"); only national teams do.
+    shirt_number_location: str = "off"  # "off" | "center" | "topright"
     shorts_number_location: str = "left"  # "left" | "right" | "both" | "off"
 
 
@@ -387,7 +388,9 @@ def _fit_glyphs_into_grid(
             continue
         # Same vertical scale for every glyph (constant cap height; '.' stays small). Wide glyphs are
         # condensed horizontally instead of shrunk, like the hand-made fonts of real patch kits.
-        s = box_h / float(ref_h if uniform_height else g.height)
+        # Glyphs taller than the reference (J/Q descenders in many fonts) are scaled down as a whole so
+        # they never stick out of the cap height (they did in 0.0.15: a tall "J" above the other letters).
+        s = box_h / float(max(ref_h, g.height) if uniform_height else g.height)
         gh = max(1, min(int(round(g.height * s)), int(cell_h * (1.0 - bottom_margin_frac)) - 1))
         gw = max(1, min(int(round(g.width * s)), int(box_w)))
         glyph = g.resize((gw, gh), Image.Resampling.LANCZOS)
@@ -1072,7 +1075,7 @@ def generate_config_txt(all_png: Image.Image, params: QuickKitParams) -> str:
         f"collar = {'yes' if params.collar else 'no'}",
         f"name.location = {_kserv_value('name.location', params.name_location, 'top')}",
         f"name.shape = {_kserv_value('name.shape', params.name_shape, 'type1')}",
-        f"shirt.number.location = {_kserv_value('shirt.number.location', params.shirt_number_location, 'center')}",
+        f"shirt.number.location = {_kserv_value('shirt.number.location', params.shirt_number_location, 'off')}",
         f"shorts.number.location = {_kserv_value('shorts.number.location', params.shorts_number_location, 'left')}",
         f"radar.color = {hex_rgb(shirt)}",
         f"shorts.color = {hex_rgb(shorts)}",
@@ -1160,6 +1163,38 @@ def _save_pes6_shorts_pal_png(im: Image.Image, fill_color: RGB, path: Path):
     out_im.save(path, format="PNG", bits=4, transparency=bytes(trns))
 
 
+# 16-step alpha ramp used by real patch name fonts / back numbers (GDB Manager style):
+# index 0 transparent, indices 1..15 = the SAME colour with increasing alpha.
+_PES6_GLYPH_ALPHA_RAMP = tuple(int(round(255 * i / 15.0)) for i in range(1, 16))
+
+
+def _save_pes6_mono_ramp_png(im: Image.Image, fill_color: RGB, path: Path):
+    """Save a glyph sheet (font.png / num_back.png) exactly like real PECH / Den Patch kits.
+
+    Every real patch `font.png` / `num_back.png` checked (2026-12-04) is ONE colour + a 16-step alpha
+    ramp. OTPE <= 0.0.15 quantized fill + outline + anti-aliased edges into 15 mixed colours with random
+    alpha; in-game the contrasting outline/edge entries turn into blobs and names become unreadable
+    (white name with dark outline on Brujas de Salamanca, black with white outline on Colchagua).
+    Only the alpha (coverage) of `im` is used; the colour is `fill_color`.
+    """
+    alpha = np.asarray(im.convert("RGBA"), dtype=np.uint8)[:, :, 3].astype(np.int16)
+    ramp = np.array(_PES6_GLYPH_ALPHA_RAMP, dtype=np.int16)
+    diffs = np.abs(alpha[:, :, None] - ramp[None, None, :])
+    idx = np.argmin(diffs, axis=2).astype(np.uint8) + 1
+    out_idx = np.where(alpha < 12, 0, idx).astype(np.uint8)
+    fr, fg, fb = (int(fill_color[0]), int(fill_color[1]), int(fill_color[2]))
+    pal_rgb: List[int] = [fr, fg, fb] * 16
+    trns = bytes([0, *_PES6_GLYPH_ALPHA_RAMP])
+    out_im = Image.fromarray(out_idx, mode="P")
+    out_im.putpalette(pal_rgb)
+    out_im.save(path, format="PNG", bits=4, transparency=trns)
+
+
+def _mono_glyph_params(params: QuickKitParams) -> QuickKitParams:
+    """Copy of params for name/number sheets: single colour, no outline (outlines can't survive 16 colours)."""
+    return replace(params, font_outline_width=0)
+
+
 LAST_EXPORT_NOTES: List[str] = []
 
 
@@ -1183,22 +1218,30 @@ def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParam
             shutil.copy2(p, p.with_name(f"{p.name}.bak-{stamp}"))
 
     all_png.convert("RGBA").save(png_path, format="PNG")
-    cfg_path.write_text(generate_config_txt(all_png, params), encoding="windows-1252", errors="replace")
+    # write_bytes: write_text() in text mode on Windows turns "\r\n" into "\r\r\n" (blank line after every key).
+    cfg_path.write_bytes(generate_config_txt(all_png, params).encode("windows-1252", errors="replace"))
 
     if params.generate_font_files:
         back_params = replace(params)
         note = ensure_number_contrast(back_params, detect_back_color(all_png))
         if note:
             LAST_EXPORT_NOTES.append("Espalda: " + note)
-        _save_pes6_indexed_png(render_font_png(back_params), out_dir / "font.png")
-        _save_pes6_indexed_png(render_numbers_png(back_params, (256, 128)), out_dir / "num_back.png")
+        if params.font_outline_width > 0:
+            LAST_EXPORT_NOTES.append(
+                "Nombre/número de espalda sin contorno: PES 6 usa 1 color + transparencia (16 tonos); "
+                "un contorno de otro color se ve como manchas y el nombre no se lee."
+            )
+        mono = _mono_glyph_params(back_params)
+        _save_pes6_mono_ramp_png(render_font_png(mono), mono.font_fill_color, out_dir / "font.png")
+        _save_pes6_mono_ramp_png(render_numbers_png(mono, (256, 128)), mono.font_fill_color, out_dir / "num_back.png")
 
         shorts_params = replace(params)
         note = ensure_number_contrast(shorts_params, detect_kit_colors(all_png)[1])
         if note:
             LAST_EXPORT_NOTES.append("Short: " + note)
         _save_pes6_shorts_pal_png(
-            render_numbers_png(shorts_params, (256, 128)), shorts_params.font_fill_color, out_dir / "num_shorts.png"
+            render_numbers_png(_mono_glyph_params(shorts_params), (256, 128)), shorts_params.font_fill_color,
+            out_dir / "num_shorts.png",
         )
 
     return png_path, cfg_path
