@@ -1,6 +1,6 @@
 """Blender 4.x / 5.x simplified Kit Studio launched by PES 6: OTPE.
 
-Builds ONLY the active garment (Polera, Short, Medias, or ALL) mapped 1:1 onto its dedicated
+Builds ONLY the active garment (Shirt, Shorts, Socks, or ALL) mapped 1:1 onto its dedicated
 human-readable 2D template, switches directly into the Texture Paint workspace, fits the
 2D template on the left Image Editor, and zooms/activates Texture Paint on the right 3D Viewport.
 """
@@ -20,11 +20,11 @@ from mathutils import Euler
 
 _ARG_TEX_PATH = ""
 _ARG_SLEEVE_LEN = "short"
-_ARG_FOCUS_PART = "PES6_Polera"
+_ARG_FOCUS_PART = "PES6_Shirt"
 _ARG_AUTO_QUIT = False
 
 BLENDER_LAYOUTS = {
-    "PES6_Polera": (
+    "PES6_Shirt": (
         1600.0,
         1400.0,
         {
@@ -34,7 +34,7 @@ BLENDER_LAYOUTS = {
             "sleeve_r": (900.0, 916.0, 1470.0, 1360.0),
         },
     ),
-    "PES6_Short": (
+    "PES6_Shorts": (
         1200.0,
         900.0,
         {
@@ -42,7 +42,7 @@ BLENDER_LAYOUTS = {
             "shorts_l": (640.0, 90.0, 1120.0, 830.0),
         },
     ),
-    "PES6_Medias": (
+    "PES6_Socks": (
         1200.0,
         900.0,
         {
@@ -86,7 +86,7 @@ def _parse_args():
             _ARG_TEX_PATH = args[0]
         if len(args) >= 2 and args[1] in ("short", "tight", "long"):
             _ARG_SLEEVE_LEN = args[1]
-        if len(args) >= 3 and args[2] in ("PES6_Polera", "PES6_Short", "PES6_Medias", "ALL"):
+        if len(args) >= 3 and args[2] in ("PES6_Shirt", "PES6_Shorts", "PES6_Socks", "ALL"):
             _ARG_FOCUS_PART = args[2]
         if "--verify-gui" in args:
             _ARG_AUTO_QUIT = True
@@ -231,7 +231,7 @@ def _build_polera(material, focus_part: str, sleeve_length: str = "short"):
             s_uv.append(row_uv)
         _append_grid_to_bm(bm, uv_layer, s_xyz, s_uv)
 
-    return _finalize_bm_object("PES6_Polera", bm, material)
+    return _finalize_bm_object("PES6_Shirt", bm, material)
 
 
 def _build_short(material, focus_part: str):
@@ -289,7 +289,7 @@ def _build_short(material, focus_part: str):
             rings_xyz.append(row_xyz)
             rings_uv.append(row_uv)
         _append_grid_to_bm(bm, uv_layer, rings_xyz, rings_uv)
-    return _finalize_bm_object("PES6_Short", bm, material)
+    return _finalize_bm_object("PES6_Shorts", bm, material)
 
 
 def _build_medias(material, focus_part: str):
@@ -320,7 +320,7 @@ def _build_medias(material, focus_part: str):
             rings_xyz.append(row_xyz)
             rings_uv.append(row_uv)
         _append_grid_to_bm(bm, uv_layer, rings_xyz, rings_uv)
-    return _finalize_bm_object("PES6_Medias", bm, material)
+    return _finalize_bm_object("PES6_Socks", bm, material)
 
 
 def _build_mannequin(focus_part: str, sleeve_length: str = "short"):
@@ -351,7 +351,7 @@ def _build_mannequin(focus_part: str, sleeve_length: str = "short"):
     def make_circle_ring(cx, cy, cz, rx, ry, n=20):
         return [(cx + rx * math.cos(2 * math.pi * i / n), cy + ry * math.sin(2 * math.pi * i / n), cz) for i in range(n + 1)]
 
-    if focus_part in ("PES6_Polera", "ALL"):
+    if focus_part in ("PES6_Shirt", "ALL"):
         # Neck & stylized athletic head
         neck_head = [
             make_circle_ring(0, 0.005, 1.50, 0.064, 0.062),
@@ -385,7 +385,7 @@ def _build_mannequin(focus_part: str, sleeve_length: str = "short"):
                     ])
                 add_limb_tube(arm_rings)
 
-    if focus_part in ("PES6_Short", "PES6_Medias", "ALL"):
+    if focus_part in ("PES6_Shorts", "PES6_Socks", "ALL"):
         # Thighs / knees connecting shorts to socks
         for sign in (-1.0, 1.0):
             cx = sign * 0.118
@@ -396,7 +396,7 @@ def _build_mannequin(focus_part: str, sleeve_length: str = "short"):
             ]
             add_limb_tube(leg_rings)
 
-    if focus_part in ("PES6_Medias", "ALL"):
+    if focus_part in ("PES6_Socks", "ALL"):
         # Stylized football boots at bottom
         for sign in (-1.0, 1.0):
             cx = sign * 0.115
@@ -409,10 +409,10 @@ def _build_mannequin(focus_part: str, sleeve_length: str = "short"):
             add_limb_tube(boot_rings)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new("PES6_Maniqui")
+    mesh = bpy.data.meshes.new("PES6_Mannequin")
     bm.to_mesh(mesh)
     bm.free()
-    obj = bpy.data.objects.new("PES6_Maniqui", mesh)
+    obj = bpy.data.objects.new("PES6_Mannequin", mesh)
     bpy.context.collection.objects.link(obj)
     obj.data.materials.append(mat)
     obj.hide_select = True
@@ -450,12 +450,12 @@ def _setup_material(tex_path: Path):
 
 def _focus_camera_on_part(area, target_name: str):
     presets = {
-        "PES6_Polera": ((0.0, 0.0, 1.27), 1.15),
-        "PES6_Short": ((0.0, 0.0, 0.76), 0.85),
-        "PES6_Medias": ((0.0, 0.0, 0.26), 0.78),
+        "PES6_Shirt": ((0.0, 0.0, 1.27), 1.15),
+        "PES6_Shorts": ((0.0, 0.0, 0.76), 0.85),
+        "PES6_Socks": ((0.0, 0.0, 0.26), 0.78),
         "ALL": ((0.0, 0.0, 0.84), 2.25),
     }
-    loc, dist = presets.get(target_name, presets["PES6_Polera"])
+    loc, dist = presets.get(target_name, presets["PES6_Shirt"])
     space = area.spaces.active
     r3d = space.region_3d
     if r3d is not None:
@@ -532,7 +532,7 @@ class PES6_OT_ToggleMannequin(bpy.types.Operator):
     bl_label = "Show / Hide Mannequin"
 
     def execute(self, context):
-        mq = bpy.data.objects.get("PES6_Maniqui")
+        mq = bpy.data.objects.get("PES6_Mannequin")
         if mq is not None:
             hide = not mq.hide_viewport
             mq.hide_viewport = hide
@@ -700,7 +700,7 @@ def _switch_to_texture_paint_workspace(target_name: str, focus_part: str, sheet_
     return None
 
 
-def setup_studio_scene(tex_path: Path, sleeve_length: str = "short", focus_part: str = "PES6_Polera"):
+def setup_studio_scene(tex_path: Path, sleeve_length: str = "short", focus_part: str = "PES6_Shirt"):
     bpy.ops.wm.read_factory_settings(use_empty=False)
     bpy.context.preferences.view.show_splash = False
     for ob in list(bpy.data.objects):
@@ -713,15 +713,15 @@ def setup_studio_scene(tex_path: Path, sleeve_length: str = "short", focus_part:
             pass
 
     if focus_part not in BLENDER_LAYOUTS:
-        focus_part = "PES6_Polera"
+        focus_part = "PES6_Shirt"
 
     mat, img = _setup_material(tex_path)
     created = []
-    if focus_part in ("PES6_Polera", "ALL"):
+    if focus_part in ("PES6_Shirt", "ALL"):
         created.append(_build_polera(mat, focus_part=focus_part, sleeve_length=sleeve_length))
-    if focus_part in ("PES6_Short", "ALL"):
+    if focus_part in ("PES6_Shorts", "ALL"):
         created.append(_build_short(mat, focus_part=focus_part))
-    if focus_part in ("PES6_Medias", "ALL"):
+    if focus_part in ("PES6_Socks", "ALL"):
         created.append(_build_medias(mat, focus_part=focus_part))
 
     _build_mannequin(focus_part=focus_part, sleeve_length=sleeve_length)

@@ -532,7 +532,7 @@ def transform_pes6_to_sheet(all_png: Image.Image) -> Image.Image:
 # ==============================================================================
 
 BLENDER_LAYOUTS: Dict[str, Tuple[int, int, Dict[str, Tuple[int, int, int, int]]]] = {
-    "PES6_Polera": (
+    "PES6_Shirt": (
         1600,
         1400,
         {
@@ -542,7 +542,7 @@ BLENDER_LAYOUTS: Dict[str, Tuple[int, int, Dict[str, Tuple[int, int, int, int]]]
             "sleeve_r": (900, 916, 1470, 1360),
         },
     ),
-    "PES6_Short": (
+    "PES6_Shorts": (
         1200,
         900,
         {
@@ -550,7 +550,7 @@ BLENDER_LAYOUTS: Dict[str, Tuple[int, int, Dict[str, Tuple[int, int, int, int]]]
             "shorts_l": (640, 90, 1120, 830),
         },
     ),
-    "PES6_Medias": (
+    "PES6_Socks": (
         1200,
         900,
         {
@@ -620,10 +620,10 @@ def _blender_part_polygon(key: str, w: int, h: int) -> List[Tuple[int, int]]:
     ]
 
 
-def build_blender_template_from_pes6(all_png: Image.Image, focus_part: str = "PES6_Polera") -> Image.Image:
+def build_blender_template_from_pes6(all_png: Image.Image, focus_part: str = "PES6_Shirt") -> Image.Image:
     """Create a clean, isolated 2D template containing ONLY the active garment for Blender Texture Paint."""
     if focus_part not in BLENDER_LAYOUTS:
-        focus_part = "PES6_Polera"
+        focus_part = "PES6_Shirt"
     tw, th, boxes = BLENDER_LAYOUTS[focus_part]
     tpl = Image.new("RGB", (tw, th), SHEET_BG_RGB)
     draw = ImageDraw.Draw(tpl)
@@ -631,9 +631,9 @@ def build_blender_template_from_pes6(all_png: Image.Image, focus_part: str = "PE
     f_lbl = _load_ui_font(20)
 
     titles_map = {
-        "PES6_Polera": "SHIRT + SLEEVES TEMPLATE",
-        "PES6_Short": "SHORTS TEMPLATE",
-        "PES6_Medias": "SOCKS TEMPLATE",
+        "PES6_Shirt": "SHIRT + SLEEVES TEMPLATE",
+        "PES6_Shorts": "SHORTS TEMPLATE",
+        "PES6_Socks": "SOCKS TEMPLATE",
         "ALL": "FULL KIT TEMPLATE",
     }
     draw.text((60, 16), f"PES 6: OTPE — {titles_map[focus_part]}", fill=(226, 232, 240), font=f_hdr)
@@ -719,12 +719,12 @@ def build_blender_template_from_pes6(all_png: Image.Image, focus_part: str = "PE
 def apply_blender_template_to_pes6(
     base_all_png: Image.Image,
     edited_tpl: Image.Image,
-    focus_part: str = "PES6_Polera",
+    focus_part: str = "PES6_Shirt",
     seam_blend: float = 6.0,
 ) -> Image.Image:
     """Fold ONLY the edited garment template back onto `base_all_png` with 1:1 UV correspondence."""
     if focus_part not in BLENDER_LAYOUTS:
-        focus_part = "PES6_Polera"
+        focus_part = "PES6_Shirt"
     tw, th, boxes = BLENDER_LAYOUTS[focus_part]
     tpl_rgb = edited_tpl.convert("RGB")
     if tpl_rgb.size != (tw, th):

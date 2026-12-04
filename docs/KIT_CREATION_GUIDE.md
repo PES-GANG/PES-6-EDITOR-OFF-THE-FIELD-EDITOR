@@ -1,37 +1,37 @@
-# Guía de Creación Automática de Kits para PES 6 (`PES 6: OTPE`)
+# Automatic Kit Creation Guide for PES 6 (`PES 6: OTPE`)
 
-Esta guía está pensada para que **cualquier asistente/chat o script** pueda generar kits completos de **Pro Evolution Soccer 6 (Kitserver 6 / `kserv`)** sin errores gráficos in-game, usando el motor de `pes6otpe`.
+This guide lets **any assistant/chat or script** generate complete **Pro Evolution Soccer 6 (Kitserver 6 / `kserv`)** kits without in-game graphical glitches, using the `pes6otpe` engine.
 
 ---
 
-## 1. Reglas Críticas de Kitserver 6 (Obligatorias)
+## 1. Critical Kitserver 6 Rules (Mandatory)
 
-Si no se cumplen estas 3 reglas, PES 6 mostrará **errores gráficos** aunque el kit se vea bien en el editor:
+If these rules are not met, PES 6 shows **graphical glitches** even when the kit looks fine in the editor:
 
-1. **`all.png` debe ser 32-bit `RGBA` (`1024×1024` HD o `512×256`):**
-   - **Nunca** guardar `all.png` en 24-bit `RGB` sin canal alfa. Si se guarda sin canal alfa, `kserv` lo dibuja **completamente negro** en la pantalla de Selección de Uniforme.
-2. **`font.png`, `num_back.png` y `num_shorts.png` deben ser PNG indexado de 4 bits (`bit_depth=4`, `color_type=3`, paleta de 16 colores `PLTE` + `tRNS` de 16 bytes, índice `0` transparente):**
-   - `font.png`: `256×64`, 2 filas (`A-N` / `O-Z .`), letras en rangos fijos proporcionales (ver punto 3).
-   - `num_back.png`: `256×128`, grilla de **2 filas × 5 columnas** (`01234` arriba, `56789` abajo).
-   - `num_shorts.png`: `256×128`, misma grilla `0-9` con rampa de alfa canónica en los 16 índices (`0..1` transparente, `2..15` alfa `21..255`) para `shorts.num-pal.<slot>`.
-   - **Nunca** guardarlos como 32-bit `RGBA` ni como PNG de 8 bits con 255 colores: `kserv.dll` (`ApplyDIBTo4Bit` / `ApplyPalFromDIB`) solo copia las primeras **16 entradas de paleta** (`0x40` bytes) y trunca índices de 8 bits con `idx & 0x0F`, lo que corrompe o hace desaparecer los dorsales in-game.
-   - `pes6otpe.kit_builder.export_kit_folder()` ya aplica `_save_pes6_mono_ramp_png()` (font/num_back) y `_save_pes6_shorts_pal_png()` automáticamente.
-3. **Grillas de glifos (verificado con kits reales del PECH y Den Patch y con el código de `kitserver6`):**
-   - `num_back.png` / `num_shorts.png`: celdas de **32×64**; `0-4` en la fila de arriba y `5-9` en la de abajo, **solo en `x = 0..160`** (la mitad derecha queda vacía). Si se reparten los 5 dígitos en los 256 px, el juego lee celdas vacías y el dorsal no aparece o sale otro número.
-   - `font.png`: **no es una grilla de 14 columnas iguales.** El juego recorta cada letra desde rangos FIJOS y proporcionales (iguales en todos los kits reales del PECH): A 2-19, B 24-37, C 42-57, D 62-77, E 81-93, F 97-109, G 114-129, H 133-147, I 152-157, J 162-173, K 178-192, L 196-209, M 212-231, N 236-252 / O 2-19, P 23-37, Q 42-59, R 63-79, S 83-97, T 102-117, U 122-135, V 140-157, W 160-181, X 185-201, Y 205-221, Z 226-241, . 246-250 (x inclusive; fila 0 = y 0..31, fila 1 = y 32..63). Cada letra debe llenar su rango y no puede haber tinta entre rangos; si no, el juego muestra media letra + media de la vecina ("R" sale como "I:", nombres con rayas del color de la camiseta). `render_font_png()` usa `FONT_GLYPH_SLOTS`.
-   - Los glifos deben llenar la celda y contrastar con el color de la camiseta (un dorsal blanco sobre camiseta blanca "no existe").
-   - **`font.png` y `num_back.png` = UN solo color + rampa de 16 alfas** (índice `0` transparente, `1..15` el mismo RGB con alfa creciente hasta `255`). Así son **todos** los kits reales del PECH revisados (Vélez, River, Independiente, Unión, Platense…). **Nunca** contorno de otro color: con solo 16 entradas el contorno y los bordes se mezclan en tonos sueltos y el nombre sale como manchas ilegibles (caso Brujas de Salamanca: blanco con borde verde oscuro; Colchagua: negro con borde blanco).
-   - Todas las letras con la misma altura de mayúscula (una `J` o `Q` con descendente no debe sobresalir).
-   - `kserv` **no tiene clave `font`**: carga `font.png` por nombre fijo. `shirt.number.location` es el número **frontal**: en **clubes va `off`** (todos los kits reales del PECH); `center|topright` solo para selecciones.
-4. **`config.txt` en codificación `windows-1252` con saltos `\r\n`:**
-   - Debe incluir:
+1. **`all.png` must be 32-bit `RGBA` (`1024×1024` HD or `512×256`):**
+   - **Never** save `all.png` as 24-bit `RGB` without an alpha channel. Without alpha, `kserv` draws it **completely black** on the Uniform Select screen.
+2. **`font.png`, `num_back.png` and `num_shorts.png` must be 4-bit indexed PNG (`bit_depth=4`, `color_type=3`, 16-colour `PLTE` palette + 16-byte `tRNS`, index `0` transparent):**
+   - `font.png`: `256×64`, 2 rows (`A-N` / `O-Z .`), letters in fixed proportional slots (see rule 3).
+   - `num_back.png`: `256×128`, grid of **2 rows × 5 columns** (`01234` top, `56789` bottom).
+   - `num_shorts.png`: `256×128`, same `0-9` grid with the canonical alpha ramp across the 16 indices (`0..1` transparent, `2..15` alpha `21..255`) for `shorts.num-pal.<slot>`.
+   - **Never** save them as 32-bit `RGBA` or as 8-bit 255-colour PNG: `kserv.dll` (`ApplyDIBTo4Bit` / `ApplyPalFromDIB`) only copies the first **16 palette entries** (`0x40` bytes) and truncates 8-bit indices with `idx & 0x0F`, which corrupts or hides the names/numbers in-game.
+   - `pes6otpe.kit_builder.export_kit_folder()` already applies `_save_pes6_mono_ramp_png()` (font/num_back) and `_save_pes6_shorts_pal_png()` automatically.
+3. **Glyph layouts (verified against real PECH and Den Patch kits and the `kitserver6` source):**
+   - `num_back.png` / `num_shorts.png`: **32×64** cells; `0-4` in the top row and `5-9` in the bottom row, **only in `x = 0..160`** (the right part stays empty). If the 5 digits are spread across the full 256 px, the game reads empty cells and the number disappears or shows the wrong digit.
+   - `font.png`: **not a grid of 14 equal columns.** The game cuts every letter from FIXED proportional ranges (identical in every real PECH kit): A 2-19, B 24-37, C 42-57, D 62-77, E 81-93, F 97-109, G 114-129, H 133-147, I 152-157, J 162-173, K 178-192, L 196-209, M 212-231, N 236-252 / O 2-19, P 23-37, Q 42-59, R 63-79, S 83-97, T 102-117, U 122-135, V 140-157, W 160-181, X 185-201, Y 205-221, Z 226-241, . 246-250 (x inclusive; row 0 = y 0..31, row 1 = y 32..63). Each letter must fill its range and there must be no ink between ranges; otherwise the game shows half a letter + half of the next one ("R" reads as "I:", names with stripes in the shirt colour). `render_font_png()` uses `FONT_GLYPH_SLOTS`.
+   - Glyphs must fill their cell and contrast with the shirt colour (a white number on a white shirt "does not exist").
+   - **`font.png` and `num_back.png` = ONE colour + 16-step alpha ramp** (index `0` transparent, `1..15` the same RGB with alpha rising to `255`). **Every** real PECH kit checked is like this (Vélez, River, Independiente, Unión, Platense…). **Never** an outline in another colour: with only 16 entries the outline and edges mix into stray shades and the name turns into unreadable blotches (Brujas de Salamanca case: white with a dark green outline; Colchagua: black with a white outline).
+   - All letters share the same cap height (a `J` or `Q` with a descender must not stick out).
+   - `kserv` has **no `font` key**: it loads `font.png` by fixed name. `shirt.number.location` is the **front** number: **`off` for clubs** (every real PECH club kit); `center|topright` only for national teams.
+4. **`config.txt` encoded as `windows-1252` with `\r\n` line endings:**
+   - Must include:
      ```ini
-     description = "Nombre del Uniforme"
+     description = "Uniform Name"
      model = 33
      collar = yes
      name.location = top
      name.shape = type1
-     shirt.number.location = off      # número FRONTAL: off en clubes; center|topright solo selecciones
+     shirt.number.location = off      # FRONT number: off for clubs; center|topright only for national teams
      shorts.number.location = left
      radar.color = FFFFFF
      shorts.color = FFFFFF
@@ -41,18 +41,18 @@ Si no se cumplen estas 3 reglas, PES 6 mostrará **errores gráficos** aunque el
 
 ---
 
-## 2. Mapa de Coordenadas UV de PES 6 (`512×256` normalizado)
+## 2. PES 6 UV Coordinate Map (`512×256` normalized)
 
-- **Cuerpo Polera:** `v = 0..90`, `u = 0..512` (Frente centrado en `u = 157.5`, Espalda centrada en `u = 413.5`)
-- **Short:** `v = 90..160`, `u = 0..456` (Pierna derecha `0..228`, Pierna izquierda `228..456`)
-- **Mangas:** `v = 160..256`, `u = 0..195` (izq) y `u = 195..389` (der); puño en `v = 160`, hombro en `v = 252`
-- **Medias:** `v = 160..256`, `u = 389..512` (arriba en `u = 512`, pie en `u = 389`)
+- **Shirt body:** `v = 0..90`, `u = 0..512` (front centred at `u = 157.5`, back centred at `u = 413.5`)
+- **Shorts:** `v = 90..160`, `u = 0..456` (right leg `0..228`, left leg `228..456`)
+- **Sleeves:** `v = 160..256`, `u = 0..195` (left) and `u = 195..389` (right); cuff at `v = 160`, shoulder at `v = 252`
+- **Socks:** `v = 160..256`, `u = 389..512` (top at `u = 512`, foot at `u = 389`)
 
 ---
 
-## 3. Cómo generar un kit automáticamente en Python (Plantilla Legible → PES 6)
+## 3. How to Generate a Kit Automatically in Python (Readable Template → PES 6)
 
-La forma más limpia y sin distorsiones de construir un kit desde una foto o diseño es dibujar sobre la plantilla legible de `2048×1536` (`SHEET_BOXES`) y transformarla con `transform_sheet_to_pes6` + `export_kit_folder`:
+The cleanest, distortion-free way to build a kit from a photo or design is to draw on the readable `2048×1536` template (`SHEET_BOXES`) and transform it with `transform_sheet_to_pes6` + `export_kit_folder`:
 
 ```python
 from pathlib import Path
@@ -64,11 +64,11 @@ from pes6otpe.kit_transformer import (
     transform_sheet_to_pes6,
 )
 
-# 1. Crear hoja base 2048x1536
+# 1. Create the 2048x1536 base sheet
 sheet = generate_photoshop_template(with_subtle_guides=False)
 draw = ImageDraw.Draw(sheet)
 
-# 2. Pintar cada prenda dentro de su recuadro en SHEET_BOXES:
+# 2. Paint each garment inside its box in SHEET_BOXES:
 #    "front", "back", "sleeve_l", "sleeve_r", "shorts", "socks"
 primary = (255, 255, 255)
 accent = (20, 40, 140)
@@ -77,35 +77,35 @@ for key in ("front", "back", "sleeve_l", "sleeve_r"):
 for key in ("shorts", "socks"):
     draw.rectangle(SHEET_BOXES[key], fill=accent)
 
-# (Aquí puedes pegar escudos, marcas y sponsors RGBA con sheet.paste(..., mask=...))
+# (Paste RGBA crests, brands and sponsors here with sheet.paste(..., mask=...))
 
-# 3. Transformar a all.png (1024x1024) y exportar carpeta lista para Kitserver 6
+# 3. Transform to all.png (1024x1024) and export a folder ready for Kitserver 6
 all_png, _ = transform_sheet_to_pes6(sheet, out_w=1024, out_h=1024, seam_blend=8.0)
 
 params = QuickKitParams(
     slot_code="pa",
-    slot_label="Mi Equipo (Local)",
-    description="Mi Equipo (pa)",
+    slot_label="My Team (Home)",
+    description="My Team (pa)",
     base_color=primary,
     shorts_color=accent,
     socks_color=accent,
     font_fill_color=accent,
-    font_outline_width=0,  # sin contorno: PES 6 usa 1 color + alfa
+    font_outline_width=0,  # no outline: PES 6 uses 1 colour + alpha
     generate_font_files=True,
     collar=True,
     model=33,
     name_location="top",
     name_shape="type1",
-    shirt_number_location="off",  # clubes sin número adelante
+    shirt_number_location="off",  # clubs: no front number
     shorts_number_location="left",
 )
 
-export_kit_folder(Path("salida/pa"), all_png, params)
+export_kit_folder(Path("output/pa"), all_png, params)
 ```
 
-Al usar `export_kit_folder()`, obtendrás automáticamente:
+`export_kit_folder()` automatically produces:
 - `all.png` (`RGBA 1024×1024`)
 - `config.txt` (`windows-1252`)
-- `font.png` (`P` 4-bit `256×64`, 1 color + rampa de 16 alfas)
-- `num_back.png` (`P` 4-bit `256×128`, 1 color + rampa de 16 alfas)
-- `num_shorts.png` (`P` 4-bit `256×128`, 16 colores + `tRNS` rampa de alfa)
+- `font.png` (`P` 4-bit `256×64`, 1 colour + 16-step alpha ramp)
+- `num_back.png` (`P` 4-bit `256×128`, 1 colour + 16-step alpha ramp)
+- `num_shorts.png` (`P` 4-bit `256×128`, 16 colours + `tRNS` alpha ramp)

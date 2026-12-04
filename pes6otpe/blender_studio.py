@@ -38,7 +38,7 @@ def launch_blender_kit_studio(
     all_png: Image.Image,
     slot_code: str,
     sleeve_length: str = "short",
-    focus_part: str = "PES6_Polera",
+    focus_part: str = "PES6_Shirt",
     blender_exe: Optional[Path] = None,
 ) -> Tuple[subprocess.Popen, Path]:
     """Export current all.png to a session file and launch Blender in simplified Kit Studio mode."""

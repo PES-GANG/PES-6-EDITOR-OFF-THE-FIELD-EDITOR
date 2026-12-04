@@ -259,20 +259,20 @@ def test_kit_transformer_roundtrip():
     # Per-garment Blender templates (shirt-only, shorts-only, socks-only)
     from pes6otpe.kit_transformer import apply_blender_template_to_pes6, build_blender_template_from_pes6
 
-    tpl_shirt = build_blender_template_from_pes6(all_png, "PES6_Polera")
+    tpl_shirt = build_blender_template_from_pes6(all_png, "PES6_Shirt")
     assert tpl_shirt.size == (1600, 1400)
-    tpl_short = build_blender_template_from_pes6(all_png, "PES6_Short")
+    tpl_short = build_blender_template_from_pes6(all_png, "PES6_Shorts")
     assert tpl_short.size == (1200, 900)
-    tpl_socks = build_blender_template_from_pes6(all_png, "PES6_Medias")
+    tpl_socks = build_blender_template_from_pes6(all_png, "PES6_Socks")
     assert tpl_socks.size == (1200, 900)
 
-    # Painting front of Polera green must update shirt front while leaving shorts intact
+    # Painting front of the shirt green must update shirt front while leaving shorts intact
     d_sh = ImageDraw.Draw(tpl_shirt)
     d_sh.rectangle((250, 250, 550, 650), fill=(20, 210, 60))
-    merged = apply_blender_template_to_pes6(all_png, tpl_shirt, "PES6_Polera")
+    merged = apply_blender_template_to_pes6(all_png, tpl_shirt, "PES6_Shirt")
     mr, mg, mb = merged.getpixel((int(157.5 * 2), int(45 * 4)))
     sr, sg, sb = merged.getpixel((int(100 * 2), int(125 * 4)))
-    assert mg > 170 and mr < 60, f"Polera merge mismatch: {(mr, mg, mb)}"
+    assert mg > 170 and mr < 60, f"Shirt merge mismatch: {(mr, mg, mb)}"
     assert sb < 80 and sr < 60, f"Shorts should remain untouched: {(sr, sg, sb)}"
 
     print("OK: Kit Transformer (Photoshop & Per-Garment Blender Templates) verified")

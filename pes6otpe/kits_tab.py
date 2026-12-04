@@ -1482,12 +1482,12 @@ class KitsTab(QWidget):
         self._blender_exe = exe
 
         focus_map = {
-            "shirt": "PES6_Polera",
-            "shorts": "PES6_Short",
-            "socks": "PES6_Medias",
+            "shirt": "PES6_Shirt",
+            "shorts": "PES6_Shorts",
+            "socks": "PES6_Socks",
             "full": "ALL",
         }
-        focus_part = focus_map.get(self.viewer_3d._focus_mode, "PES6_Polera")
+        focus_part = focus_map.get(self.viewer_3d._focus_mode, "PES6_Shirt")
 
         slot = self.current_slot()
         try:
@@ -1528,7 +1528,7 @@ class KitsTab(QWidget):
             return
         if 0 <= self._blender_watch_slot < len(self.slots):
             slot = self.slots[self._blender_watch_slot]
-            focus_part = getattr(self, "_blender_watch_focus", "PES6_Polera")
+            focus_part = getattr(self, "_blender_watch_focus", "PES6_Shirt")
             base_all = slot.base_all_image
             if base_all is None:
                 base_all, _, _, _, _ = build_kit_from_slot(slot)

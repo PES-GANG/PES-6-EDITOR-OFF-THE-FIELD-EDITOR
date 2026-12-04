@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.19 (2026-12-04)
+- **Everything in English, not only the UI**: `docs/KIT_CREATION_GUIDE.md` translated, Spanish leftovers removed from CHANGELOG, docstrings, comments and tests.
+- Blender Kit Studio object names are now English: `PES6_Shirt`, `PES6_Shorts`, `PES6_Socks`, `PES6_Mannequin` (were `PES6_Polera`, `PES6_Short`, `PES6_Medias`, `PES6_Maniqui`).
+
 ## 0.0.18 (2026-12-04)
 - **The whole program is now in English**: Kits tab (3D window, camera buttons, tools, patterns, shorts/socks styles, name/number placement, Photoshop tab), status bar and dialog messages, export notes, Blender Kit Studio panel, and the Photoshop template / Blender template labels (SHIRT FRONT, LEFT SLEEVE, CREST, BRAND, NAME, NUMBER...). Default preview name `PLAYER`.
 - Fixed group box / button titles with `&` showing as an underline (`Typography _Colors`): now `&&`.
@@ -10,7 +14,7 @@
 - New regression check: no ink outside the slots, each letter fills its slot, even cap height.
 
 ## 0.0.16 (2026-12-04)
-- **Fixed: every exported kit had a front number.** `shirt.number.location` now defaults to `off` (clubs never carry one; every real PECH club kit uses `off`). The GUI lists "Sin número adelante (off) — clubes" first; `center` / `topright` are marked as national-team options.
+- **Fixed: every exported kit had a front number.** `shirt.number.location` now defaults to `off` (clubs never carry one; every real PECH club kit uses `off`). The GUI lists "No front number (off) — clubs" first; `center` / `topright` are marked as national-team options.
 - **Fixed: unreadable back names on Brujas de Salamanca and Colchagua.** `font.png` / `num_back.png` are now exported like real patch kits: **one colour + 16-step alpha ramp**. Before, fill + outline + anti-aliasing were quantized into 15 mixed colours with random alpha, so a contrasting outline (white on teal with dark border, black with white border) turned into blobs in-game. Outlines are no longer exported for back name/number (the export dialog explains it).
 - Letters with descenders (`J`, `Q`) no longer stick out above the other letters in `font.png`.
 - `config.txt` is written with `write_bytes`: on Windows `write_text` turned `\r\n` into `\r\r\n` (blank line after each key).
@@ -33,7 +37,7 @@
 
 ## 0.0.6 (2026-12-01)
 - Memorized exact garment silhouette boundaries at fixed `2048x1536` template resolution in `kit_transformer.py` so the Kit Transformer samples strictly inside each garment with zero background bleed, zero stretched shoulder bars, and straight undistorted crest/sponsor geometry.
-- Updated `ESCUDO` and `MARCA` guide sizes in the transparent guide overlay to true PES 6 in-game proportions.
+- Updated `CREST` (`ESCUDO`) and `BRAND` (`MARCA`) guide sizes in the transparent guide overlay to true PES 6 in-game proportions.
 
 ## 0.0.5 (2026-12-01)
 - Upgraded the default Photoshop template (`2048x1536`) with real garment silhouettes inside each of the 6 boxes.
