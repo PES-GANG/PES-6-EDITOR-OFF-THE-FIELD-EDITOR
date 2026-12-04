@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.17 (2026-12-04)
+- **Fixed: back names with stray bars / shirt-coloured lines** (seen in-game on Brujas de Salamanca "BARRIOS" and Colchagua "TOBAR"). PES 6 does not read `font.png` as 14 equal columns: it cuts every letter from **fixed proportional x ranges** (narrow `I`, wide `M`/`W`), identical in every real PECH kit. OTPE placed letters in equal 18.3 px cells, so the game cut half a letter plus half of the next one (`R` → `I:`, `T` → `TI`). `render_font_png()` now fits each letter into its real slot (`FONT_GLYPH_SLOTS`, measured on 8 PECH 2026 kits): A 2-19, B 24-37, C 42-57, D 62-77, E 81-93, F 97-109, G 114-129, H 133-147, I 152-157, J 162-173, K 178-192, L 196-209, M 212-231, N 236-252 / O 2-19, P 23-37, Q 42-59, R 63-79, S 83-97, T 102-117, U 122-135, V 140-157, W 160-181, X 185-201, Y 205-221, Z 226-241, . 246-250.
+- New regression check: no ink outside the slots, each letter fills its slot, even cap height.
+
 ## 0.0.16 (2026-12-04)
 - **Fixed: every exported kit had a front number.** `shirt.number.location` now defaults to `off` (clubs never carry one; every real PECH club kit uses `off`). The GUI lists "Sin número adelante (off) — clubes" first; `center` / `topright` are marked as national-team options.
 - **Fixed: unreadable back names on Brujas de Salamanca and Colchagua.** `font.png` / `num_back.png` are now exported like real patch kits: **one colour + 16-step alpha ramp**. Before, fill + outline + anti-aliasing were quantized into 15 mixed colours with random alpha, so a contrasting outline (white on teal with dark border, black with white border) turned into blobs in-game. Outlines are no longer exported for back name/number (the export dialog explains it).

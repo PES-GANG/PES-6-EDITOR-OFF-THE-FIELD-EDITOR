@@ -146,13 +146,13 @@ def test_back_name_number_layout():
             assert xs.size > 0, f"digit {row * 5 + col} missing"
             assert ys.max() - ys.min() >= 40, f"digit {row * 5 + col} too small ({ys.max() - ys.min()} px tall)"
 
-    # font.png: 14 x 2 cells of ~18.3x32, every letter present and >= 16 px tall.
+    # font.png: every letter inside its fixed PES 6 slot (FONT_GLYPH_SLOTS) and >= 16 px tall.
+    from pes6otpe.kit_builder import FONT_GLYPH_SLOTS
+
     font = np.asarray(render_font_png(params))[:, :, 3] > 40
-    cw = 256 / 14.0
-    for i, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
-        col, row = i % 14, i // 14
-        cell = font[row * 32:(row + 1) * 32, int(col * cw):int((col + 1) * cw)]
-        ys, _ = np.where(cell)
+    for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        row, x0, x1 = FONT_GLYPH_SLOTS[ch]
+        ys, _ = np.where(font[row * 32:(row + 1) * 32, x0:x1 + 1])
         assert ys.size > 0 and ys.max() - ys.min() >= 16, f"letter {ch} missing/too small"
 
     # config.txt: only values kserv (gdb.cpp) accepts; legacy "top" -> "topright"; no fake "font" key.
@@ -200,14 +200,24 @@ def test_club_front_number_and_mono_names():
             assert trns[0] == 0 and list(trns[1:]) == sorted(trns[1:]) and trns[15] == 255, f"{fname}: bad ramp"
             assert idx.max() <= 15 and (idx == 15).sum() > 500, f"{fname}: glyphs not solid"
 
-    # Cap height: no letter (J, Q...) may stick out above the others.
-    font = np.asarray(render_font_png(QuickKitParams()))[:, :, 3] > 40
-    cw = 256 / 14.0
+    # Regression 0.0.17: letters must sit in the game's fixed slots (no ink of a neighbour inside a
+    # slot, no ink outside the slots), and share one cap height. Equal 18.3 px cells made "R" read as "I:".
+    from pes6otpe.kit_builder import FONT_GLYPH_SLOTS
+
+    font = np.asarray(render_font_png(QuickKitParams(font_outline_width=2)))[:, :, 3] > 40
     tops = []
-    for i in range(26):
-        col, row = i % 14, i // 14
-        ys, _ = np.where(font[row * 32:(row + 1) * 32, int(col * cw):int((col + 1) * cw)])
-        tops.append(ys.min())
+    for row in range(2):
+        band = font[row * 32:(row + 1) * 32]
+        inside = np.zeros(256, dtype=bool)
+        for ch, (r, x0, x1) in FONT_GLYPH_SLOTS.items():
+            if r != row:
+                continue
+            inside[x0:x1 + 1] = True
+            cols = np.where(band[:, x0:x1 + 1].any(0))[0]
+            assert cols.size and cols.min() <= 2 and cols.max() >= (x1 - x0) - 2 or ch in "I.", f"{ch} not filling its slot"
+            if ch != ".":
+                tops.append(np.where(band[:, x0:x1 + 1].any(1))[0].min())
+        assert not band[:, ~inside].any(), f"ink outside the PES 6 letter slots in row {row}"
     assert max(tops) - min(tops) <= 2, f"uneven letter tops {tops}"
 
     print("OK: Club kits without front number, 1-colour names/numbers, even cap height")

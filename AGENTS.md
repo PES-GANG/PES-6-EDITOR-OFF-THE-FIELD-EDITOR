@@ -6,7 +6,7 @@ When creating or modifying **PES 6 Kitserver 6 kits** in this repository, **alwa
 1. **`all.png` (`1024×1024` or `512×256`) MUST be 32-bit `RGBA`:**
    - Never save `all.png` as 24-bit `RGB` without an alpha channel, or `kserv` will render the kit **solid black** in the Uniform Select mini-kit.
 2. **`font.png`, `num_back.png`, and `num_shorts.png` MUST be 4-bit indexed PNG (`bit_depth=4`, `color_type=3`, 16-entry `PLTE` + 16-byte `tRNS`) with index `0` transparent:**
-   - `font.png`: `256×64` (2 rows × 14 cols: `ABCDEFGHIJKLMNOPQRSTUVWXYZ. `).
+   - `font.png`: `256×64` (2 rows `A-N` / `O-Z .`, letters in fixed proportional slots — see rule 3).
    - `num_back.png`: `256×128` (2 rows × 5 cols: `0-4` / `5-9`).
    - `num_shorts.png`: `256×128` (2 rows × 5 cols: `0-9`) using the canonical PES 6 16-entry alpha ramp (`indices 0..1` transparent `0`, `indices 2..15` increasing alpha `21..255`) for `shorts.num-pal.<slot_code>`.
    - **Never** save these as 32-bit `RGBA` or 8-bit 256-color PNG: `kserv.dll` (`ApplyDIBTo4Bit` / `ApplyPalFromDIB`) only copies the first **16 palette entries** (`0x40` bytes) and truncates 8-bit pixel indices with `idx & 0x0F`, which scrambles or hides numbers/names in-game.
@@ -14,7 +14,7 @@ When creating or modifying **PES 6 Kitserver 6 kits** in this repository, **alwa
    - Always export via `pes6otpe.kit_builder.export_kit_folder()`, which automatically converts them with `_save_pes6_mono_ramp_png()` and `_save_pes6_shorts_pal_png()`.
 3. **Glyph grids (verified against real PECH/Den Patch kits and `kitserver6` source):**
    - `num_back.png` / `num_shorts.png` (`256×128`): **32×64 cells**, `0-4` row 0 and `5-9` row 1, **only `x = 0..160`**. Never spread 5 digits across 256 px — the game samples 32 px cells and the back number disappears or shows the wrong digit.
-   - `font.png` (`256×64`): 14 cols × 2 rows (`256/14 ≈ 18.3` × 32), bottom-aligned letters ~21 px tall.
+   - `font.png` (`256×64`): **NOT a 14-column grid.** The game cuts every letter from FIXED proportional x ranges (same in every real PECH kit): A 2-19, B 24-37, C 42-57, D 62-77, E 81-93, F 97-109, G 114-129, H 133-147, I 152-157, J 162-173, K 178-192, L 196-209, M 212-231, N 236-252 / O 2-19, P 23-37, Q 42-59, R 63-79, S 83-97, T 102-117, U 122-135, V 140-157, W 160-181, X 185-201, Y 205-221, Z 226-241, . 246-250 (inclusive; row 0 = y 0..31, row 1 = y 32..63). Each letter must fill its range and nothing may be drawn between ranges, or the game shows half of one letter + half of the next ("R" read as "I:"). Use `FONT_GLYPH_SLOTS` / `render_font_png()`.
    - Glyphs must fill their cells (never PIL's 6×11 bitmap font) and contrast with the shirt colour.
    - `kserv` has **no `font` key**: it loads `font.png` by fixed name. `shirt.number.location` is the FRONT number: **`off` for clubs** (default; all real PECH club kits), `center|topright` only for national teams.
 4. **`config.txt` MUST be `windows-1252` with `\r\n` line endings** and include:

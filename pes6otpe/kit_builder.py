@@ -403,15 +403,54 @@ def _fit_glyphs_into_grid(
     return img
 
 
-def render_font_png(params: QuickKitParams) -> Image.Image:
-    """Generate Kitserver 6 `font.png` (256x64 RGBA, 2 rows x 14 cols: A-Z, '.', ' ').
+# Fixed letter slots of the PES 6 name font (font.png 256x64), measured 2026-12-04 on 8 real PECH 2026
+# kits (Velez, River, Argentinos, Independiente, Defensa y Justicia, Platense, Central Cordoba, Union):
+# every real font puts each letter inside these SAME x ranges (inclusive), proportional (I narrow, M/W wide).
+# The game cuts each letter from these fixed ranges, NOT from a 14-column grid: with equal 18.3 px cells
+# (OTPE <= 0.0.16) an "R" was cut half R + half S, so names showed stray bars/gaps ("BA?IIOS", "TIOBA?").
+FONT_GLYPH_SLOTS = {
+    "A": (0, 2, 19), "B": (0, 24, 37), "C": (0, 42, 57), "D": (0, 62, 77), "E": (0, 81, 93),
+    "F": (0, 97, 109), "G": (0, 114, 129), "H": (0, 133, 147), "I": (0, 152, 157), "J": (0, 162, 173),
+    "K": (0, 178, 192), "L": (0, 196, 209), "M": (0, 212, 231), "N": (0, 236, 252),
+    "O": (1, 2, 19), "P": (1, 23, 37), "Q": (1, 42, 59), "R": (1, 63, 79), "S": (1, 83, 97),
+    "T": (1, 102, 117), "U": (1, 122, 135), "V": (1, 140, 157), "W": (1, 160, 181), "X": (1, 185, 201),
+    "Y": (1, 205, 221), "Z": (1, 226, 241), ".": (1, 246, 250),
+}
+FONT_CAP_TOP = 8  # letter ink y range inside each 32 px row (real kits: ~y 8..30)
+FONT_CAP_BOTTOM = 29
 
-    Letters are bottom-aligned and fill ~66% of the 32 px row height, like real patch kits.
+
+def render_font_png(params: QuickKitParams) -> Image.Image:
+    """Generate Kitserver 6 `font.png` (256x64 RGBA): each letter fitted into its fixed PES 6 slot.
+
+    Same cap height for every letter (bottom-aligned), width = the slot width (narrow I, wide M/W),
+    so the game's fixed cut-out ranges always contain exactly one whole letter.
     """
-    return _fit_glyphs_into_grid(
-        FONT_CHARS, params, (256, 64), FONT_GRID_COLS, FONT_GRID_ROWS,
-        box_w_frac=0.86, box_h_frac=0.68, bottom_margin_frac=0.08, uniform_height=True,
-    )
+    img = Image.new("RGBA", (256, 64), (0, 0, 0, 0))
+    cap_h = FONT_CAP_BOTTOM - FONT_CAP_TOP + 1
+    glyphs = {ch: _render_glyph_big(ch, params, cap_h) for ch in FONT_GLYPH_SLOTS}
+    heights = sorted(g.height for ch, g in glyphs.items() if g is not None and ch != ".")
+    ref_h = heights[len(heights) // 2] if heights else 1
+    for ch, (row, x0, x1) in FONT_GLYPH_SLOTS.items():
+        g = glyphs[ch]
+        if g is None:
+            continue
+        slot_w = x1 - x0 + 1
+        if ch == ".":
+            side = max(3, min(slot_w, cap_h // 5))
+            gw, gh = slot_w if slot_w < side else side, side
+        else:
+            gh = min(cap_h, int(round(g.height * cap_h / float(max(ref_h, g.height)))))
+            gh = max(1, gh)
+            # Letters fill their slot horizontally (like real patch fonts); a much narrower glyph is centred.
+            natural_w = int(round(g.width * gh / float(g.height)))
+            gw = slot_w if natural_w >= slot_w * 0.6 else max(1, natural_w)
+            gw = min(gw, slot_w)
+        glyph = g.resize((max(1, gw), max(1, gh)), Image.Resampling.LANCZOS)
+        gx = x0 + (slot_w - glyph.width) // 2
+        gy = row * 32 + FONT_CAP_BOTTOM + 1 - glyph.height
+        img.alpha_composite(glyph, (gx, gy))
+    return img
 
 
 def render_numbers_png(params: QuickKitParams, size: Tuple[int, int] = (256, 128)) -> Image.Image:
