@@ -256,7 +256,7 @@ def test_kit_transformer_roundtrip():
     ur, ug, ub = unfolded.getpixel(((fx0 + fx1) // 2, (fy0 + fy1) // 2))
     assert ur > 180 and ug < 60, f"Unfolded front mismatch: {(ur, ug, ub)}"
 
-    # Per-garment Blender templates (Polera-only, Short-only, Medias-only)
+    # Per-garment Blender templates (shirt-only, shorts-only, socks-only)
     from pes6otpe.kit_transformer import apply_blender_template_to_pes6, build_blender_template_from_pes6
 
     tpl_shirt = build_blender_template_from_pes6(all_png, "PES6_Polera")
@@ -294,8 +294,27 @@ def test_gui_smoke():
     kt._add_slot(is_gk=True)
     assert [s.params.slot_code for s in kt.slots] == ["pa", "pb", "ga", "gb", "pc", "gc"]
 
-    # Verify 6 sub-tabs: Polera, Short, Medias, Logos PNG, Dorsal / Fuente, Photoshop
+    # Verify 6 sub-tabs: Shirt, Shorts, Socks, Logos PNG, Back / Font, Photoshop
     assert kt.subtabs.count() == 6
+
+    # 0.0.18: the whole UI is in English (no Spanish labels left on any widget).
+    import re
+
+    from PySide6.QtWidgets import QAbstractButton, QComboBox, QGroupBox, QLabel, QTabWidget
+
+    spanish = re.compile(r"[áéíóúñ¿¡]|\b(de|del|la|las|los|el|en|con|sin|para|polera|medias|camiseta|espalda|frente|"
+                         r"arriba|abajo|izq|der|brocha|estampar|importar|plantilla|equipo|dorsal|fuente|jugador|quitar)\b", re.I)
+    texts = []
+    for w in kt.findChildren(QAbstractButton) + kt.findChildren(QLabel):
+        texts.append(w.text())
+    for g in kt.findChildren(QGroupBox):
+        texts.append(g.title())
+    for c in kt.findChildren(QComboBox):
+        texts.extend(c.itemText(i) for i in range(c.count()) if c is not kt.cmb_font)
+    for t in kt.findChildren(QTabWidget):
+        texts.extend(t.tabText(i) for i in range(t.count()))
+    leftovers = [t for t in texts if t and spanish.search(t)]
+    assert not leftovers, f"Spanish UI text left: {leftovers}"
 
     # Test 3D sleeve length + 3D window switching + UV brush + UV sticker + base texture import
     kt.cmb_slot.setCurrentIndex(0)

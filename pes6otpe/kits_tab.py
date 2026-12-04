@@ -1,4 +1,4 @@
-"""3D Tinkercad-style Kit Editor (Polera / Short / Medias) + Logos PNG + Dorsal/Fuente + Photoshop Transformer."""
+"""3D Tinkercad-style Kit Editor (Shirt / Shorts / Socks) + PNG Logos + Back Name/Number Font + Photoshop Transformer."""
 
 from __future__ import annotations
 
@@ -155,7 +155,7 @@ class DropImageLabel(QLabel):
 
 
 class KitsTab(QWidget):
-    """3D Tinkercad-style Kit Editor with Polera / Short / Medias views, PNG stickers, Fonts & Export."""
+    """3D Tinkercad-style Kit Editor with Shirt / Shorts / Socks views, PNG stickers, Fonts & Export."""
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -210,7 +210,7 @@ class KitsTab(QWidget):
         btn_add_p.clicked.connect(lambda: self._add_slot(is_gk=False))
         btn_add_g = QPushButton("+ Goalkeeper Uniform")
         btn_add_g.clicked.connect(lambda: self._add_slot(is_gk=True))
-        btn_dup = QPushButton("Duplicar actual")
+        btn_dup = QPushButton("Duplicate Current")
         btn_dup.clicked.connect(self._duplicate_current_slot)
         self.btn_del_slot = QPushButton("Remove Extra")
         self.btn_del_slot.clicked.connect(self._delete_current_slot)
@@ -237,7 +237,7 @@ class KitsTab(QWidget):
 
         self.subtabs = QTabWidget()
         self.subtabs.addTab(self._build_polera_subtab(), "1. Shirt")
-        self.subtabs.addTab(self._build_short_subtab(), "2. Short")
+        self.subtabs.addTab(self._build_short_subtab(), "2. Shorts")
         self.subtabs.addTab(self._build_medias_subtab(), "3. Socks")
         self.subtabs.addTab(self._build_logos_subtab(), "4. Logos PNG")
         self.subtabs.addTab(self._build_font_back_subtab(), "5. Back / Font")
@@ -284,7 +284,7 @@ class KitsTab(QWidget):
         )
         btn_exp_all.clicked.connect(self._export_all_team_slots)
 
-        btn_exp_png = QPushButton("Solo all.png")
+        btn_exp_png = QPushButton("all.png only")
         btn_exp_png.clicked.connect(self._export_png_only)
 
         exp_btns.addWidget(btn_exp_one, 2)
@@ -301,16 +301,16 @@ class KitsTab(QWidget):
         right_lay.setContentsMargins(4, 0, 0, 0)
         right_lay.setSpacing(6)
 
-        # Top 3D Window Selector (Polera / Short / Medias / Completo) + Camera Presets
+        # Top 3D Window Selector (Shirt / Shorts / Socks / Full) + Camera Presets
         view_bar = QHBoxLayout()
         view_bar.setSpacing(4)
-        lbl_win = QLabel("Ventana 3D:")
+        lbl_win = QLabel("3D Window:")
         lbl_win.setStyleSheet("font-weight: bold;")
         view_bar.addWidget(lbl_win)
 
         self._win_group = QButtonGroup(self)
         self.btn_win_shirt = self._make_toggle_btn("Shirt", checked=True)
-        self.btn_win_shorts = self._make_toggle_btn("Short")
+        self.btn_win_shorts = self._make_toggle_btn("Shorts")
         self.btn_win_socks = self._make_toggle_btn("Socks")
         self.btn_win_full = self._make_toggle_btn("Full Kit")
         for b, mode in (
@@ -326,10 +326,10 @@ class KitsTab(QWidget):
         view_bar.addStretch(1)
 
         for label, yaw, pitch in (
-            ("Frente", 0.0, 12.0),
-            ("Espalda", 180.0, 12.0),
-            ("Izq", 90.0, 10.0),
-            ("Der", 270.0, 10.0),
+            ("Front", 0.0, 12.0),
+            ("Back", 180.0, 12.0),
+            ("Left", 90.0, 10.0),
+            ("Right", 270.0, 10.0),
             ("3/4", 35.0, 16.0),
         ):
             cb = QPushButton(label)
@@ -338,12 +338,12 @@ class KitsTab(QWidget):
             view_bar.addWidget(cb)
         right_lay.addLayout(view_bar)
 
-        # Tool Bar (Select/Move/Resize PNG | Stamp PNG | Quick Import PNG | Blender | Live Dorsal Preview)
+        # Tool Bar (Select/Move/Resize PNG | Stamp PNG | Quick Import PNG | Blender | Live Back Number Preview)
         tool_bar = QHBoxLayout()
         tool_bar.setSpacing(6)
         self._tool_group = QButtonGroup(self)
-        self.btn_tool_select = self._make_toggle_btn("Mover / Escalar PNG", checked=True)
-        self.btn_tool_stamp = self._make_toggle_btn("Estampar PNG")
+        self.btn_tool_select = self._make_toggle_btn("Move / Scale PNG", checked=True)
+        self.btn_tool_stamp = self._make_toggle_btn("Stamp PNG")
         for b, mode in (
             (self.btn_tool_select, "select"),
             (self.btn_tool_stamp, "stamp"),
@@ -352,7 +352,7 @@ class KitsTab(QWidget):
             b.clicked.connect(lambda _c=False, m=mode: self._set_interaction_mode(m))
             tool_bar.addWidget(b)
 
-        btn_quick_png = QPushButton("+ Importar PNG")
+        btn_quick_png = QPushButton("+ Import PNG")
         btn_quick_png.setFixedHeight(26)
         btn_quick_png.setStyleSheet(
             "QPushButton { background: #059669; color: white; font-weight: bold; padding: 3px 10px; border-radius: 4px; }"
@@ -367,7 +367,7 @@ class KitsTab(QWidget):
             "QPushButton { background: #d97706; color: white; font-weight: bold; padding: 3px 10px; border-radius: 4px; }"
             "QPushButton:hover { background: #b45309; }"
         )
-        btn_blender.setToolTip("Abre este kit en Blender Kit Studio (Texture Paint + Stencil PNG simplificado)")
+        btn_blender.setToolTip("Open this kit in Blender Kit Studio (Texture Paint + simplified PNG stencil)")
         btn_blender.clicked.connect(self._open_in_blender_studio)
         tool_bar.addWidget(btn_blender)
 
@@ -405,7 +405,7 @@ class KitsTab(QWidget):
         mini_lay.addWidget(self.lbl_mini)
         side_lay.addWidget(mini_box)
 
-        uv_box = QGroupBox("Textura all.png (2D)")
+        uv_box = QGroupBox("all.png Texture (2D)")
         uv_lay = QVBoxLayout(uv_box)
         self.chk_uv_guides = QCheckBox("PES 6 UV Guides")
         self.chk_uv_guides.toggled.connect(self._refresh_2d_side_previews)
@@ -421,7 +421,7 @@ class KitsTab(QWidget):
         center_split.setSizes([560, 220])
         right_lay.addWidget(center_split, 1)
 
-        self.lbl_status = QLabel("Tip: Right-click to rotate 3D | Wheel to zoom | Choose 'Paint in 3D' or 'Stamp PNG'.")
+        self.lbl_status = QLabel("Tip: Right-click to rotate 3D | Wheel to zoom | Choose 'Move / Scale PNG' or 'Stamp PNG'.")
         self.lbl_status.setStyleSheet("color: #9aa5b1; padding: 2px 4px;")
         right_lay.addWidget(self.lbl_status)
 
@@ -439,7 +439,7 @@ class KitsTab(QWidget):
         btn_row = QHBoxLayout()
         btn_imp_shirt = QPushButton("Import Shirt Texture (PNG/JPG)...")
         btn_imp_shirt.clicked.connect(lambda: self._import_part_texture_dialog("shirt"))
-        btn_imp_all = QPushButton("Importar all.png completo...")
+        btn_imp_all = QPushButton("Import Full all.png...")
         btn_imp_all.clicked.connect(lambda: self._import_part_texture_dialog("full"))
         btn_reset_base = QPushButton("Use Clean Design")
         btn_reset_base.clicked.connect(self._reset_to_designer_mode)
@@ -449,7 +449,7 @@ class KitsTab(QWidget):
         imp_lay.addWidget(btn_reset_base)
         lay.addWidget(imp_box)
 
-        pat_box = QGroupBox("Shirt Colors & Pattern")
+        pat_box = QGroupBox("Shirt Colors && Pattern")
         pat_form = QFormLayout(pat_box)
         self.btn_shirt_base = ColorButton((200, 28, 36))
         self.btn_shirt_base.colorChanged.connect(self._on_designer_edited)
@@ -457,13 +457,13 @@ class KitsTab(QWidget):
         self.cmb_pattern = QComboBox()
         for label, key in (
             ("Solid", "solid"),
-            ("Rayas Verticales", "v_stripes"),
-            ("Franjas Horizontales", "h_hoops"),
-            ("Banda Diagonal", "sash"),
+            ("Vertical Stripes", "v_stripes"),
+            ("Horizontal Hoops", "h_hoops"),
+            ("Diagonal Sash", "sash"),
             ("Mitades", "halves"),
             ("Yoke / Shoulders", "yoke"),
             ("Chevron (V)", "chevron"),
-            ("Paneles Laterales", "side_panels"),
+            ("Side Panels", "side_panels"),
         ):
             self.cmb_pattern.addItem(label, key)
         self.cmb_pattern.currentIndexChanged.connect(self._on_designer_edited)
@@ -481,11 +481,11 @@ class KitsTab(QWidget):
         pat_form.addRow("Primary color:", self.btn_shirt_base)
         pat_form.addRow("Design / Pattern:", self.cmb_pattern)
         pat_form.addRow("Secondary color:", self.btn_shirt_pat)
-        pat_form.addRow("Cantidad rayas:", self.sp_pat_count)
+        pat_form.addRow("Stripe count:", self.sp_pat_count)
         pat_form.addRow("Collar color:", self.btn_collar)
         lay.addWidget(pat_box)
 
-        slv_box = QGroupBox("Sleeve Length & Collar Type")
+        slv_box = QGroupBox("Sleeve Length && Collar Type")
         slv_form = QFormLayout(slv_box)
         self.cmb_sleeve_len = QComboBox()
         self.cmb_sleeve_len.addItem("Short Sleeve (Standard)", "short")
@@ -506,7 +506,7 @@ class KitsTab(QWidget):
         self.sl_cuff_h = self._make_slider(0, 30, 12)
 
         slv_form.addRow("Sleeve length:", self.cmb_sleeve_len)
-        slv_form.addRow("Tipo de cuello:", self.cmb_collar_style)
+        slv_form.addRow("Collar type:", self.cmb_collar_style)
         slv_form.addRow("Sleeve color:", self.btn_sleeve_col)
         slv_form.addRow("Cuff color:", self.btn_cuff_col)
         slv_form.addRow("Cuff width:", self.sl_cuff_h)
@@ -520,27 +520,27 @@ class KitsTab(QWidget):
         lay = QVBoxLayout(w)
         lay.setSpacing(10)
 
-        imp_box = QGroupBox("Textura Base del Short")
+        imp_box = QGroupBox("Shorts Base Texture")
         imp_lay = QVBoxLayout(imp_box)
-        btn_imp_short = QPushButton("Importar textura Short (PNG/JPG)...")
+        btn_imp_short = QPushButton("Import Shorts Texture (PNG/JPG)...")
         btn_imp_short.clicked.connect(lambda: self._import_part_texture_dialog("shorts"))
         imp_lay.addWidget(btn_imp_short)
         lay.addWidget(imp_box)
 
-        sh_box = QGroupBox("Shorts Colors & Design")
+        sh_box = QGroupBox("Shorts Colors && Design")
         sh_form = QFormLayout(sh_box)
         self.btn_shorts_col = ColorButton((25, 35, 65))
         self.btn_shorts_col.colorChanged.connect(self._on_designer_edited)
         self.btn_shorts_acc = ColorButton((245, 245, 245))
         self.btn_shorts_acc.colorChanged.connect(self._on_designer_edited)
         self.cmb_shorts_style = QComboBox()
-        for label, key in (("Franja lateral", "side_stripe"), ("Bottom trim", "hem_trim"), ("Solid", "solid")):
+        for label, key in (("Side stripe", "side_stripe"), ("Bottom trim", "hem_trim"), ("Solid", "solid")):
             self.cmb_shorts_style.addItem(label, key)
         self.cmb_shorts_style.currentIndexChanged.connect(self._on_designer_edited)
 
         sh_form.addRow("Base color:", self.btn_shorts_col)
         sh_form.addRow("Detail color:", self.btn_shorts_acc)
-        sh_form.addRow("Estilo:", self.cmb_shorts_style)
+        sh_form.addRow("Style:", self.cmb_shorts_style)
         lay.addWidget(sh_box)
 
         lay.addStretch(1)
@@ -558,20 +558,20 @@ class KitsTab(QWidget):
         imp_lay.addWidget(btn_imp_socks)
         lay.addWidget(imp_box)
 
-        sk_box = QGroupBox("Socks Colors & Design")
+        sk_box = QGroupBox("Socks Colors && Design")
         sk_form = QFormLayout(sk_box)
         self.btn_socks_col = ColorButton((200, 28, 36))
         self.btn_socks_col.colorChanged.connect(self._on_designer_edited)
         self.btn_socks_acc = ColorButton((245, 245, 245))
         self.btn_socks_acc.colorChanged.connect(self._on_designer_edited)
         self.cmb_socks_style = QComboBox()
-        for label, key in (("Banda superior", "top_band"), ("Doble banda", "double_band"), ("Solid", "solid")):
+        for label, key in (("Top band", "top_band"), ("Double band", "double_band"), ("Solid", "solid")):
             self.cmb_socks_style.addItem(label, key)
         self.cmb_socks_style.currentIndexChanged.connect(self._on_designer_edited)
 
         sk_form.addRow("Base color:", self.btn_socks_col)
         sk_form.addRow("Stripe color:", self.btn_socks_acc)
-        sk_form.addRow("Estilo:", self.cmb_socks_style)
+        sk_form.addRow("Style:", self.cmb_socks_style)
         lay.addWidget(sk_box)
 
         lay.addStretch(1)
@@ -582,18 +582,18 @@ class KitsTab(QWidget):
         lay = QVBoxLayout(w)
         lay.setSpacing(8)
 
-        add_box = QGroupBox("Add Logos, Crests & Brands (PNG)")
+        add_box = QGroupBox("Add Logos, Crests && Brands (PNG)")
         add_lay = QVBoxLayout(add_box)
         lbl = QLabel(
-            "Carga cualquier PNG con fondo transparente (escudo, Nike/Adidas/Puma, sponsor o parche) "
-            "y haz clic sobre el modelo 3D donde quieras estamparlo."
+            "Load any PNG with a transparent background (crest, Nike/Adidas/Puma, sponsor or patch) "
+            "and click on the 3D model where you want to stamp it."
         )
         lbl.setWordWrap(True)
         lbl.setStyleSheet("color: #cbd5e1;")
         add_lay.addWidget(lbl)
 
         row_btns = QHBoxLayout()
-        btn_add_png = QPushButton("+ Add PNG & Stamp in 3D...")
+        btn_add_png = QPushButton("+ Add PNG && Stamp in 3D...")
         btn_add_png.setStyleSheet(
             "QPushButton { background-color: #2563eb; color: white; font-weight: bold; padding: 7px; }"
             "QPushButton:hover { background-color: #1d4ed8; }"
@@ -622,7 +622,7 @@ class KitsTab(QWidget):
         self.sl_st_u = self._make_slider(0, 512, 158, callback=self._on_sticker_props_changed)
         self.sl_st_v = self._make_slider(0, 256, 32, callback=self._on_sticker_props_changed)
 
-        ed_form.addRow("Visibilidad:", self.chk_st_visible)
+        ed_form.addRow("Visibility:", self.chk_st_visible)
         ed_form.addRow("Size:", self.sl_st_size)
         ed_form.addRow("Rotation:", self.sl_st_rot)
         ed_form.addRow("U Position (horiz):", self.sl_st_u)
@@ -642,10 +642,10 @@ class KitsTab(QWidget):
         lay = QVBoxLayout(w)
         lay.setSpacing(10)
 
-        fnt_box = QGroupBox("Typography & Colors (Name & Numbers)")
+        fnt_box = QGroupBox("Typography && Colors (Name && Numbers)")
         fnt_form = QFormLayout(fnt_box)
 
-        self.chk_gen_fonts = QCheckBox("Generar font.png, num_back.png y num_shorts.png")
+        self.chk_gen_fonts = QCheckBox("Generate font.png, num_back.png and num_shorts.png")
         self.chk_gen_fonts.setChecked(True)
         self.chk_gen_fonts.toggled.connect(self._on_ui_changed)
 
@@ -666,7 +666,7 @@ class KitsTab(QWidget):
         self.sp_font_out_w.setValue(2)
         self.sp_font_out_w.valueChanged.connect(self._on_ui_changed)
 
-        self.ed_sample_name = QLineEdit("JUGADOR")
+        self.ed_sample_name = QLineEdit("PLAYER")
         self.ed_sample_name.setMaxLength(14)
         self.ed_sample_name.textChanged.connect(self._on_ui_changed)
         self.ed_sample_num = QLineEdit("10")
@@ -682,48 +682,48 @@ class KitsTab(QWidget):
         fnt_form.addRow("Preview number:", self.ed_sample_num)
         lay.addWidget(fnt_box)
 
-        loc_box = QGroupBox("Placement & Shape on Shirt and Shorts (config.txt)")
+        loc_box = QGroupBox("Placement && Shape on Shirt and Shorts (config.txt)")
         loc_form = QFormLayout(loc_box)
 
         self.cmb_name_loc = QComboBox()
-        for label, val in (("Arriba (top)", "top"), ("Abajo (bottom)", "bottom"), ("Sin nombre (off)", "off")):
+        for label, val in (("Top (top)", "top"), ("Bottom (bottom)", "bottom"), ("No name (off)", "off")):
             self.cmb_name_loc.addItem(label, val)
         self.cmb_name_loc.currentIndexChanged.connect(self._on_ui_changed)
 
         self.cmb_name_shape = QComboBox()
-        for label, val in (("Recto (type1)", "type1"), ("Curvo (type2)", "type2"), ("Muy curvo (type3)", "type3")):
+        for label, val in (("Straight (type1)", "type1"), ("Curved (type2)", "type2"), ("Very curved (type3)", "type3")):
             self.cmb_name_shape.addItem(label, val)
         self.cmb_name_shape.currentIndexChanged.connect(self._on_ui_changed)
 
         self.cmb_shirt_num = QComboBox()
         for label, val in (
-            ("Sin número adelante (off) — clubes", "off"),
-            ("Centro (center) — selecciones", "center"),
-            ("Arriba derecha (topright) — selecciones", "topright"),
+            ("No front number (off) — clubs", "off"),
+            ("Center (center) — national teams", "center"),
+            ("Top right (topright) — national teams", "topright"),
         ):
             self.cmb_shirt_num.addItem(label, val)
         self.cmb_shirt_num.currentIndexChanged.connect(self._on_ui_changed)
 
         self.cmb_shorts_num = QComboBox()
         for label, val in (
-            ("Pierna izquierda (left)", "left"),
-            ("Pierna derecha (right)", "right"),
-            ("Ambas piernas (both)", "both"),
+            ("Left leg (left)", "left"),
+            ("Right leg (right)", "right"),
+            ("Both legs (both)", "both"),
             ("No number (off)", "off"),
         ):
             self.cmb_shorts_num.addItem(label, val)
         self.cmb_shorts_num.currentIndexChanged.connect(self._on_ui_changed)
 
         loc_form.addRow("Name position:", self.cmb_name_loc)
-        loc_form.addRow("Forma nombre:", self.cmb_name_shape)
-        loc_form.addRow("Número frontal (selecciones):", self.cmb_shirt_num)
+        loc_form.addRow("Name shape:", self.cmb_name_shape)
+        loc_form.addRow("Front number:", self.cmb_shirt_num)
         loc_form.addRow("Shorts number:", self.cmb_shorts_num)
         lay.addWidget(loc_box)
 
         # Back box for striped shirts
         bb_box = QGroupBox("Back Box (for striped shirts)")
         bb_form = QFormLayout(bb_box)
-        self.chk_back_box = QCheckBox("Activar recuadro liso en la espalda")
+        self.chk_back_box = QCheckBox("Enable plain box on the back")
         self.chk_back_box.toggled.connect(self._on_ui_changed)
         self.btn_back_box_col = ColorButton((200, 28, 36))
         self.btn_back_box_col.colorChanged.connect(self._on_ui_changed)
@@ -731,7 +731,7 @@ class KitsTab(QWidget):
         bb_form.addRow("Box color:", self.btn_back_box_col)
         lay.addWidget(bb_box)
 
-        prev_box = QGroupBox("Generated Files (font.png & num_back.png)")
+        prev_box = QGroupBox("Generated Files (font.png && num_back.png)")
         prev_lay = QVBoxLayout(prev_box)
         self.lbl_font_prev = QLabel()
         self.lbl_font_prev.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -773,7 +773,7 @@ class KitsTab(QWidget):
         up_btns = QHBoxLayout()
         btn_up = QPushButton("Upload Edited Template...")
         btn_up.clicked.connect(self._browse_photoshop_sheet)
-        btn_clear_sheet = QPushButton("Quitar plantilla")
+        btn_clear_sheet = QPushButton("Remove Template")
         btn_clear_sheet.clicked.connect(self._clear_photoshop_sheet)
         up_btns.addWidget(btn_up, 2)
         up_btns.addWidget(btn_clear_sheet, 1)
@@ -782,7 +782,7 @@ class KitsTab(QWidget):
 
         seam_form = QFormLayout()
         self.sl_seam = self._make_slider(0, 32, 8)
-        seam_form.addRow("Suavizado costuras:", self.sl_seam)
+        seam_form.addRow("Seam smoothing:", self.sl_seam)
         up_lay.addLayout(seam_form)
         lay.addWidget(up_box)
 
@@ -848,7 +848,7 @@ class KitsTab(QWidget):
         elif idx == 2:
             self._set_3d_window("socks", sync_btn=True)
         elif idx == 4:
-            # Dorsal / Fuente: focus back of shirt
+            # Back name/number: focus back of shirt
             self._set_3d_window("shirt", sync_btn=True)
             self.viewer_3d.set_camera_angle(180.0, 12.0)
 
@@ -867,9 +867,9 @@ class KitsTab(QWidget):
     def _set_interaction_mode(self, mode: str):
         self.viewer_3d.set_interaction_mode(mode)
         if mode == "paint":
-            self.lbl_status.setText("Brocha 3D: Arrastra con clic izquierdo para pintar trazos suaves (clic derecho rota).")
+            self.lbl_status.setText("3D Brush: drag with left click to paint smooth strokes (right click rotates).")
         elif mode == "stamp":
-            self.lbl_status.setText("Estampar PNG: Haz clic en el modelo 3D donde quieras colocar el logo.")
+            self.lbl_status.setText("Stamp PNG: click on the 3D model where you want to place the logo.")
         else:
             self.lbl_status.setText(
                 "Move / Scale PNG: Drag a logo in 3D to move it, its corners to scale, or the top circle to rotate."
@@ -908,7 +908,7 @@ class KitsTab(QWidget):
         slot = self.current_slot()
         slot.uv_paint = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
         self._rebuild_current_slot()
-        self.lbl_status.setText("Pintura 3D borrada.")
+        self.lbl_status.setText("3D paint cleared.")
 
     def _on_3d_uv_clicked(self, part_group: str, u_pes6: float, v_pes6: float):
         if self.btn_tool_stamp.isChecked():
@@ -1007,7 +1007,7 @@ class KitsTab(QWidget):
     def _import_part_texture_dialog(self, part_group: str):
         path, _ = QFileDialog.getOpenFileName(
             self,
-            f"Importar textura base ({part_group})",
+            f"Import base texture ({part_group})",
             self._last_dir,
             "Images (*.png *.jpg *.jpeg *.webp)",
         )
@@ -1018,9 +1018,9 @@ class KitsTab(QWidget):
             im = Image.open(path)
             import_part_texture(self.current_slot(), part_group, im, current_all=self._last_all_png)
             self._rebuild_current_slot()
-            self.lbl_status.setText(f"Textura base importada en {part_group}: {Path(path).name}")
+            self.lbl_status.setText(f"Base texture imported into {part_group}: {Path(path).name}")
         except Exception as exc:
-            QMessageBox.critical(self, "Error", f"No se pudo importar la textura:\n{exc}")
+            QMessageBox.critical(self, "Error", f"Could not import the texture:\n{exc}")
 
     # ------------------------------------------------------------------ PNG Stickers (UV)
     def _add_uv_sticker_dialog(self):
@@ -1033,7 +1033,7 @@ class KitsTab(QWidget):
         try:
             im = Image.open(path).convert("RGBA")
         except Exception as exc:
-            QMessageBox.critical(self, "Error", f"No se pudo cargar el PNG:\n{exc}")
+            QMessageBox.critical(self, "Error", f"Could not load the PNG:\n{exc}")
             return
 
         slot = self.current_slot()
@@ -1044,12 +1044,12 @@ class KitsTab(QWidget):
         self.btn_tool_stamp.setChecked(True)
         self._set_interaction_mode("stamp")
         self._rebuild_current_slot()
-        self.lbl_status.setText(f"Logo '{layer.name}' agregado. Haz clic en el modelo 3D para ubicarlo.")
+        self.lbl_status.setText(f"Logo '{layer.name}' added. Click on the 3D model to place it.")
 
     def _arm_selected_sticker_stamp(self):
         idx = self.lst_stickers.currentRow()
         if idx < 0:
-            QMessageBox.information(self, "Logos PNG", "Primero selecciona o agrega un logo PNG de la lista.")
+            QMessageBox.information(self, "Logos PNG", "First select or add a PNG logo from the list.")
             return
         self._stamp_armed_idx = idx
         self.btn_tool_stamp.setChecked(True)
@@ -1072,7 +1072,7 @@ class KitsTab(QWidget):
         self.btn_tool_select.setChecked(True)
         self._set_interaction_mode("select")
         self._rebuild_current_slot()
-        self.lbl_status.setText(f"'{st.name}' colocado. Arrastra en el 3D para moverlo o sus esquinas para escalarlo.")
+        self.lbl_status.setText(f"'{st.name}' placed. Drag it in 3D to move it, or drag its corners to scale it.")
 
     def _refresh_sticker_list(self, select_idx: int = -1):
         slot = self.current_slot()
@@ -1158,7 +1158,7 @@ class KitsTab(QWidget):
         code, label = next_slot_code([s.params.slot_code for s in self.slots], is_gk=src.params.is_gk)
         dup = copy.deepcopy(src)
         dup.params.slot_code = code
-        dup.params.slot_label = f"{src.params.slot_label} (copia)"
+        dup.params.slot_label = f"{src.params.slot_label} (copy)"
         dup.params.description = dup.params.slot_label
         self.slots.append(dup)
         self.current_slot_idx = len(self.slots) - 1
@@ -1263,7 +1263,7 @@ class KitsTab(QWidget):
         p.font_fill_color = self.btn_font_fill.color()
         p.font_outline_color = self.btn_font_out.color()
         p.font_outline_width = self.sp_font_out_w.value()
-        p.sample_name = self.ed_sample_name.text() or "JUGADOR"
+        p.sample_name = self.ed_sample_name.text() or "PLAYER"
         p.sample_number = self.ed_sample_num.text() or "10"
 
         p.name_location = str(self.cmb_name_loc.currentData())
@@ -1361,7 +1361,7 @@ class KitsTab(QWidget):
 
     def _save_photoshop_guide_overlay(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save Guide Layer", str(Path(self._last_dir) / "PES6_Guias_Transparente.png"), "PNG (*.png)"
+            self, "Save Guide Layer", str(Path(self._last_dir) / "PES6_Transparent_Guides.png"), "PNG (*.png)"
         )
         if not path:
             return
@@ -1380,7 +1380,7 @@ class KitsTab(QWidget):
         try:
             im = Image.open(path).convert("RGB")
         except Exception as exc:
-            QMessageBox.critical(self, "Error", f"No se pudo abrir la plantilla:\n{exc}")
+            QMessageBox.critical(self, "Error", f"Could not open the template:\n{exc}")
             return
         self._last_dir = str(Path(path).parent)
         slot = self.current_slot()
@@ -1410,9 +1410,9 @@ class KitsTab(QWidget):
         try:
             sheet = transform_pes6_to_sheet(Image.open(src).convert("RGB"))
             sheet.save(dst, format="PNG")
-            self.lbl_status.setText(f"Convertido a plantilla Photoshop: {dst}")
+            self.lbl_status.setText(f"Converted to Photoshop template: {dst}")
         except Exception as exc:
-            QMessageBox.critical(self, "Error", f"No se pudo convertir:\n{exc}")
+            QMessageBox.critical(self, "Error", f"Could not convert:\n{exc}")
 
     def _browse_font_file(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -1440,7 +1440,7 @@ class KitsTab(QWidget):
         if out_dir.name.lower() != slot.params.slot_code.lower():
             out_dir = out_dir / slot.params.slot_code
         png_path, _ = export_kit_folder(out_dir, self._last_all_png, slot.params)
-        self.lbl_status.setText(f"Exportado [{slot.params.slot_code}] en {out_dir}")
+        self.lbl_status.setText(f"Exported [{slot.params.slot_code}] to {out_dir}")
         notes = "\n\n" + "\n".join(LAST_EXPORT_NOTES) if LAST_EXPORT_NOTES else ""
         QMessageBox.information(self, "Uniform Exported", f"Files saved in:\n{png_path.parent}{notes}")
 
@@ -1451,8 +1451,8 @@ class KitsTab(QWidget):
         self._last_dir = folder
         exported = export_team_slots(Path(folder), self.slots)
         codes = ", ".join(exported.keys())
-        self.lbl_status.setText(f"Equipo completo exportado ({codes}) en {folder}")
-        QMessageBox.information(self, "Equipo Exportado", f"Se exportaron {len(exported)} uniformes ({codes}) en:\n{folder}")
+        self.lbl_status.setText(f"Full team exported ({codes}) to {folder}")
+        QMessageBox.information(self, "Team Exported", f"Exported {len(exported)} uniforms ({codes}) to:\n{folder}")
 
     def _export_png_only(self):
         if self._last_all_png is None:
@@ -1463,7 +1463,7 @@ class KitsTab(QWidget):
             return
         self._last_dir = str(Path(path).parent)
         self._last_all_png.save(path, format="PNG")
-        self.lbl_status.setText(f"Guardado: {path}")
+        self.lbl_status.setText(f"Saved: {path}")
 
     # ------------------------------------------------------------------ Blender Kit Studio Sync
     def _open_in_blender_studio(self):
@@ -1499,7 +1499,7 @@ class KitsTab(QWidget):
                 blender_exe=exe,
             )
         except Exception as exc:
-            QMessageBox.critical(self, "Error Blender", f"No se pudo abrir Blender:\n{exc}")
+            QMessageBox.critical(self, "Error Blender", f"Could not open Blender:\n{exc}")
             return
 
         self._blender_watch_path = tex_path
@@ -1542,4 +1542,4 @@ class KitsTab(QWidget):
             slot.params.source_mode = "base_texture"
             if self._blender_watch_slot == self.current_slot_idx:
                 self._rebuild_current_slot()
-            self.lbl_status.setText(f"Prenda {focus_part} [{slot.params.slot_code}] actualizada desde Blender!")
+            self.lbl_status.setText(f"Garment {focus_part} [{slot.params.slot_code}] updated from Blender!")

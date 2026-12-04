@@ -104,7 +104,7 @@ class QuickKitParams:
     font_fill_color: RGB = (250, 250, 250)
     font_outline_color: RGB = (20, 20, 20)
     font_outline_width: int = 2
-    sample_name: str = "JUGADOR"
+    sample_name: str = "PLAYER"
     sample_number: str = "10"
     show_back_guides: bool = True
 
@@ -489,8 +489,8 @@ def ensure_number_contrast(params: QuickKitParams, back_color: RGB, min_dist: fl
     if _color_dist(params.font_outline_color, new_fill) < 60:
         params.font_outline_color = (250, 250, 250) if new_fill == (20, 20, 20) else (20, 20, 20)
     return (
-        f"Color de dorsal {hex_rgb(old)} casi igual a la camiseta {hex_rgb(back_color)}: "
-        f"se usó {hex_rgb(new_fill)} para que el nombre/número se vea."
+        f"Number colour {hex_rgb(old)} is almost the shirt colour {hex_rgb(back_color)}: "
+        f"used {hex_rgb(new_fill)} so the name/number is visible."
     )
 
 
@@ -724,7 +724,7 @@ def compose_back_preview_with_guides(back_torso: Image.Image, params: QuickKitPa
         name_font = _load_font(params.font_path, max(16, int(h * 0.075)))
         d.text(
             (w // 2, ny),
-            (params.sample_name or "JUGADOR").upper()[:15],
+            (params.sample_name or "PLAYER").upper()[:15],
             font=name_font,
             fill=fill,
             anchor="mm",
@@ -1264,11 +1264,11 @@ def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParam
         back_params = replace(params)
         note = ensure_number_contrast(back_params, detect_back_color(all_png))
         if note:
-            LAST_EXPORT_NOTES.append("Espalda: " + note)
+            LAST_EXPORT_NOTES.append("Back: " + note)
         if params.font_outline_width > 0:
             LAST_EXPORT_NOTES.append(
-                "Nombre/número de espalda sin contorno: PES 6 usa 1 color + transparencia (16 tonos); "
-                "un contorno de otro color se ve como manchas y el nombre no se lee."
+                "Back name/number exported without outline: PES 6 uses 1 colour + transparency (16 levels); "
+                "an outline in another colour shows up as blotches and the name becomes unreadable."
             )
         mono = _mono_glyph_params(back_params)
         _save_pes6_mono_ramp_png(render_font_png(mono), mono.font_fill_color, out_dir / "font.png")
@@ -1277,7 +1277,7 @@ def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParam
         shorts_params = replace(params)
         note = ensure_number_contrast(shorts_params, detect_kit_colors(all_png)[1])
         if note:
-            LAST_EXPORT_NOTES.append("Short: " + note)
+            LAST_EXPORT_NOTES.append("Shorts: " + note)
         _save_pes6_shorts_pal_png(
             render_numbers_png(_mono_glyph_params(shorts_params), (256, 128)), shorts_params.font_fill_color,
             out_dir / "num_shorts.png",

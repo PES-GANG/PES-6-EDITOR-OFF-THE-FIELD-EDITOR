@@ -44,7 +44,7 @@ def launch_blender_kit_studio(
     """Export current all.png to a session file and launch Blender in simplified Kit Studio mode."""
     exe = blender_exe or find_blender_executable()
     if exe is None or not exe.exists():
-        raise FileNotFoundError("No se encontró blender.exe en el sistema.")
+        raise FileNotFoundError("blender.exe was not found on this system.")
 
     work_dir = Path(tempfile.gettempdir()) / "pes6otpe_blender"
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -54,7 +54,7 @@ def launch_blender_kit_studio(
 
     addon_path = Path(__file__).resolve().parent / "blender_kit_studio_addon.py"
     if not addon_path.exists():
-        raise FileNotFoundError(f"No se encontró el script de Blender: {addon_path}")
+        raise FileNotFoundError(f"Blender script not found: {addon_path}")
 
     proc = subprocess.Popen(
         [str(exe), "--python", str(addon_path), "--", str(tex_path), sleeve_length, focus_part],

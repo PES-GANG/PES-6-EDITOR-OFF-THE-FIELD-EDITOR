@@ -4,11 +4,11 @@
 
 **Off The Pitch Editor** for **Pro Evolution Soccer 6 (PC)** — a rapid off-the-pitch asset creation suite built in Python + PySide6.
 
-## Features (v0.0.12)
+## Features (v0.0.18)
 
 ### Kits Tab — 3D Studio, Blender Sync & Kit Transformer
-- **3D Kit Viewport (`Polera` / `Short` / `Medias` / `Kit Completo`)**: Interactive PySide6 OpenGL preview with PNG logo drag/resize/rotate, sleeve length selector (`short` / `tight` / `long`), and live back name/number preview.
-- **Blender Kit Studio (`Abrir en Blender`)**: Opens the active garment directly in Blender's `Texture Paint` workspace with a dedicated readable 2D template, non-paintable in-game mannequin, and live reload back into OTPE.
+- **3D Kit Viewport (`Shirt` / `Shorts` / `Socks` / `Full Kit`)**: Interactive PySide6 OpenGL preview with PNG logo drag/resize/rotate, sleeve length selector (`short` / `tight` / `long`), and live back name/number preview.
+- **Blender Kit Studio (`Open in Blender`)**: Opens the active garment directly in Blender's `Texture Paint` workspace with a dedicated readable 2D template, non-paintable in-game mannequin, and live reload back into OTPE.
 - **AI / Script Kit Creation Guide**: See [`docs/KIT_CREATION_GUIDE.md`](docs/KIT_CREATION_GUIDE.md) for the exact Kitserver 6 format rules (`RGBA` `all.png`, 8-bit indexed `font.png` / `num_back.png` / `num_shorts.png`, `config.txt`) and a copy-paste Python recipe to generate kits automatically in any chat.
 - **Human-Readable Photoshop Template (`2048×1536`)**: Download a clean 6-part silhouette template (**Front Shirt**, **Back Shirt**, **Left Sleeve**, **Right Sleeve**, **Shorts**, **Socks**) plus an optional transparent placement guide layer (**Brand**, **Crest**, **Sponsor**, **Name**, **Number**).
 - **Memorized Silhouette Mapping**: Samples strictly inside each garment's memorized `2048×1536` boundaries with zero dark background bleed, zero stretched shoulders, and straight undistorted crest/sponsor scale.

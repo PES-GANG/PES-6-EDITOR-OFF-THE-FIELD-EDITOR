@@ -483,13 +483,13 @@ class PES6_OT_LoadStencilPNG(bpy.types.Operator, ImportHelper):
             brush.texture_slot.map_mode = "STENCIL"
             brush.color = (1.0, 1.0, 1.0)
             brush.strength = 1.0
-        self.report({"INFO"}, f"Stencil cargado: {Path(self.filepath).name}")
+        self.report({"INFO"}, f"Stencil loaded: {Path(self.filepath).name}")
         return {"FINISHED"}
 
 
 class PES6_OT_ClearStencil(bpy.types.Operator):
     bl_idname = "pes6kit.clear_stencil"
-    bl_label = "Volver a Brocha Normal"
+    bl_label = "Back to Normal Brush"
 
     def execute(self, context):
         ts = context.scene.tool_settings.image_paint
@@ -497,7 +497,7 @@ class PES6_OT_ClearStencil(bpy.types.Operator):
         if brush is not None:
             brush.texture_slot.texture = None
             brush.texture_slot.map_mode = "TILED"
-        self.report({"INFO"}, "Brocha normal activada.")
+        self.report({"INFO"}, "Normal brush enabled.")
         return {"FINISHED"}
 
 
@@ -571,8 +571,8 @@ class PES6_PT_KitStudioPanel(bpy.types.Panel):
             box_g = layout.box()
             box_g.label(text="3D View:", icon="VIEW3D")
             row_cam = box_g.row(align=True)
-            row_cam.operator("pes6kit.camera_angle", text="Frente").angle = "front"
-            row_cam.operator("pes6kit.camera_angle", text="Espalda").angle = "back"
+            row_cam.operator("pes6kit.camera_angle", text="Front").angle = "front"
+            row_cam.operator("pes6kit.camera_angle", text="Back").angle = "back"
             row_cam.operator("pes6kit.camera_angle", text="Hombros").angle = "shoulders"
             box_g.operator("pes6kit.toggle_mannequin", text="Show / Hide Mannequin", icon="ARMATURE_DATA")
             box_g.prop(context.space_data.overlay, "show_wireframes", text="Show Wireframe (Guides)")
@@ -580,27 +580,27 @@ class PES6_PT_KitStudioPanel(bpy.types.Panel):
         ts = context.scene.tool_settings.image_paint
         brush = ts.brush
         box_b = layout.box()
-        box_b.label(text="1. Brocha:", icon="BRUSH_DATA")
+        box_b.label(text="1. Brush:", icon="BRUSH_DATA")
         if brush is not None:
             box_b.prop(brush, "color", text="Color")
             box_b.prop(brush, "size", text="Size")
-            box_b.prop(brush, "strength", text="Opacidad")
-        box_b.prop(ts, "use_symmetry_x", text="Espejo Izq / Der")
+            box_b.prop(brush, "strength", text="Opacity")
+        box_b.prop(ts, "use_symmetry_x", text="Mirror Left / Right")
 
         box_s = layout.box()
-        box_s.label(text="2. Estampar PNG (Logos):", icon="IMAGE_DATA")
+        box_s.label(text="2. Stamp PNG (Logos):", icon="IMAGE_DATA")
         box_s.operator("pes6kit.load_stencil_png", text="Load PNG as Stencil...", icon="FILE_FOLDER")
-        box_s.operator("pes6kit.clear_stencil", text="Quitar Stencil (Brocha normal)", icon="X")
+        box_s.operator("pes6kit.clear_stencil", text="Remove Stencil (Normal Brush)", icon="X")
         if brush is not None and brush.texture_slot.texture is not None:
             col = box_s.column(align=True)
-            col.label(text="Controles del PNG:")
+            col.label(text="PNG Controls:")
             col.label(text="• Right-Click + drag: Position")
             col.label(text="• Shift + Right-Click: Size")
             col.label(text="• Ctrl + Right-Click: Rotate")
             col.label(text="• Left-Click: Stamp in 3D")
 
         box_sv = layout.box()
-        box_sv.label(text="3. Enviar a OTPE:", icon="EXPORT")
+        box_sv.label(text="3. Send to OTPE:", icon="EXPORT")
         row_sv = box_sv.row()
         row_sv.scale_y = 1.6
         row_sv.operator("pes6kit.save_to_otpe", text="Save to OTPE", icon="FILE_TICK")

@@ -30,12 +30,12 @@ SHEET_BOXES: Dict[str, Tuple[int, int, int, int]] = {
 }
 
 BOX_TITLES: Dict[str, str] = {
-    "front": "FRENTE POLERA  (Cuello arriba / Ruedo abajo)",
-    "back": "ESPALDA POLERA  (Cuello arriba / Ruedo abajo)",
-    "sleeve_l": "MANGA IZQ. (Hombro ↑ / Puño ↓)",
-    "sleeve_r": "MANGA DER. (Hombro ↑ / Puño ↓)",
-    "shorts": "SHORTS (Cintura ↑ / Ruedo ↓)",
-    "socks": "CALCETINES / MEDIAS (Arriba ↑ / Pie ↓)",
+    "front": "SHIRT FRONT  (Collar up / Hem down)",
+    "back": "SHIRT BACK  (Collar up / Hem down)",
+    "sleeve_l": "LEFT SLEEVE (Shoulder ↑ / Cuff ↓)",
+    "sleeve_r": "RIGHT SLEEVE (Shoulder ↑ / Cuff ↓)",
+    "shorts": "SHORTS (Waist ↑ / Hem ↓)",
+    "socks": "SOCKS (Top ↑ / Foot ↓)",
 }
 
 SHEET_BG_RGB = (26, 30, 38)
@@ -299,7 +299,7 @@ def generate_photoshop_template(with_subtle_guides: bool = False) -> Image.Image
 
     d.text(
         (64, 16),
-        "PES 6: OTPE — PLANTILLA PHOTOSHOP 2048x1536 (Manten esta resolucion; los bordes de cada prenda estan memorizados)",
+        "PES 6: OTPE — PHOTOSHOP TEMPLATE 2048x1536 (Keep this resolution; each garment outline is memorized)",
         fill=(226, 232, 240),
         font=f_hdr,
     )
@@ -322,7 +322,7 @@ def generate_photoshop_template(with_subtle_guides: bool = False) -> Image.Image
 
     d.text(
         (64, 1486),
-        "Tip Photoshop: NO cambies el tamano (2048x1536). Pinta dentro de cada prenda; el programa lee exactamente el interior de cada silueta sin bordes oscuros.",
+        "Photoshop tip: do NOT resize (2048x1536). Paint inside each garment; the program reads exactly the inside of each silhouette, without dark edges.",
         fill=(148, 163, 184),
         font=f_sm,
     )
@@ -359,9 +359,9 @@ def generate_photoshop_guide_overlay() -> Image.Image:
     fx0, fy0, fx1, fy1 = SHEET_BOXES["front"]
     fw, fh = fx1 - fx0, fy1 - fy0
     od.rectangle((fx0 + int(fw * 0.20), fy0 + int(fh * 0.19), fx0 + int(fw * 0.40), fy0 + int(fh * 0.34)), outline=(239, 68, 68, 210), width=3)
-    od.text((fx0 + int(fw * 0.22), fy0 + int(fh * 0.21)), "MARCA", fill=(239, 68, 68, 230), font=f_sm)
+    od.text((fx0 + int(fw * 0.22), fy0 + int(fh * 0.21)), "BRAND", fill=(239, 68, 68, 230), font=f_sm)
     od.rectangle((fx0 + int(fw * 0.60), fy0 + int(fh * 0.19), fx0 + int(fw * 0.80), fy0 + int(fh * 0.36)), outline=(239, 68, 68, 210), width=3)
-    od.text((fx0 + int(fw * 0.62), fy0 + int(fh * 0.21)), "ESCUDO", fill=(239, 68, 68, 230), font=f_sm)
+    od.text((fx0 + int(fw * 0.62), fy0 + int(fh * 0.21)), "CREST", fill=(239, 68, 68, 230), font=f_sm)
     od.rectangle((fx0 + int(fw * 0.18), fy0 + int(fh * 0.40), fx0 + int(fw * 0.82), fy0 + int(fh * 0.58)), outline=(37, 99, 235, 210), width=3)
     od.text((fx0 + int(fw * 0.42), fy0 + int(fh * 0.47)), "SPONSOR", fill=(37, 99, 235, 230), font=f_lbl)
 
@@ -369,9 +369,9 @@ def generate_photoshop_guide_overlay() -> Image.Image:
     bx0, by0, bx1, by1 = SHEET_BOXES["back"]
     bw, bh = bx1 - bx0, by1 - by0
     od.rectangle((bx0 + int(bw * 0.20), by0 + int(bh * 0.14), bx0 + int(bw * 0.80), by0 + int(bh * 0.26)), outline=(16, 185, 129, 210), width=3)
-    od.text((bx0 + int(bw * 0.40), by0 + int(bh * 0.18)), "NOMBRE", fill=(16, 185, 129, 230), font=f_lbl)
+    od.text((bx0 + int(bw * 0.40), by0 + int(bh * 0.18)), "NAME", fill=(16, 185, 129, 230), font=f_lbl)
     od.rectangle((bx0 + int(bw * 0.26), by0 + int(bh * 0.30), bx0 + int(bw * 0.74), by0 + int(bh * 0.68)), outline=(37, 99, 235, 210), width=3)
-    od.text((bx0 + int(bw * 0.42), by0 + int(bh * 0.46)), "DORSAL", fill=(37, 99, 235, 230), font=f_lbl)
+    od.text((bx0 + int(bw * 0.42), by0 + int(bh * 0.46)), "NUMBER", fill=(37, 99, 235, 230), font=f_lbl)
 
     return ov
 
@@ -528,7 +528,7 @@ def transform_pes6_to_sheet(all_png: Image.Image) -> Image.Image:
 
 
 # ==============================================================================
-# Per-Garment Clean Templates for Blender Kit Studio (Polera / Short / Medias / ALL)
+# Per-Garment Clean Templates for Blender Kit Studio (Shirt / Shorts / Socks / ALL)
 # ==============================================================================
 
 BLENDER_LAYOUTS: Dict[str, Tuple[int, int, Dict[str, Tuple[int, int, int, int]]]] = {
@@ -575,14 +575,14 @@ BLENDER_LAYOUTS: Dict[str, Tuple[int, int, Dict[str, Tuple[int, int, int, int]]]
 }
 
 BLENDER_TITLES: Dict[str, str] = {
-    "front": "FRENTE POLERA (Cuello ↑ / Ruedo ↓)",
-    "back": "ESPALDA POLERA (Cuello ↑ / Ruedo ↓)",
-    "sleeve_l": "MANGA IZQUIERDA (Hombro ↑ / Puño ↓)",
-    "sleeve_r": "MANGA DERECHA (Hombro ↑ / Puño ↓)",
-    "shorts_r": "SHORT PIERNA DER. (Cintura ↑ / Ruedo ↓)",
-    "shorts_l": "SHORT PIERNA IZQ. (Cintura ↑ / Ruedo ↓)",
-    "sock_r": "MEDIA DERECHA (Arriba ↑ / Pie ↓)",
-    "sock_l": "MEDIA IZQUIERDA (Arriba ↑ / Pie ↓)",
+    "front": "SHIRT FRONT (Collar ↑ / Hem ↓)",
+    "back": "SHIRT BACK (Collar ↑ / Hem ↓)",
+    "sleeve_l": "LEFT SLEEVE (Shoulder ↑ / Cuff ↓)",
+    "sleeve_r": "RIGHT SLEEVE (Shoulder ↑ / Cuff ↓)",
+    "shorts_r": "SHORTS RIGHT LEG (Waist ↑ / Hem ↓)",
+    "shorts_l": "SHORTS LEFT LEG (Waist ↑ / Hem ↓)",
+    "sock_r": "RIGHT SOCK (Top ↑ / Foot ↓)",
+    "sock_l": "LEFT SOCK (Top ↑ / Foot ↓)",
 }
 
 # Exact normalized UV inner span (nx0, ny0, nx1, ny1) inside each box shared 1:1 with Blender 3D UVs
@@ -631,10 +631,10 @@ def build_blender_template_from_pes6(all_png: Image.Image, focus_part: str = "PE
     f_lbl = _load_ui_font(20)
 
     titles_map = {
-        "PES6_Polera": "PLANTILLA POLERA + MANGAS",
-        "PES6_Short": "PLANTILLA SHORT",
-        "PES6_Medias": "PLANTILLA MEDIAS",
-        "ALL": "PLANTILLA KIT COMPLETO",
+        "PES6_Polera": "SHIRT + SLEEVES TEMPLATE",
+        "PES6_Short": "SHORTS TEMPLATE",
+        "PES6_Medias": "SOCKS TEMPLATE",
+        "ALL": "FULL KIT TEMPLATE",
     }
     draw.text((60, 16), f"PES 6: OTPE — {titles_map[focus_part]}", fill=(226, 232, 240), font=f_hdr)
 
@@ -697,21 +697,21 @@ def build_blender_template_from_pes6(all_png: Image.Image, focus_part: str = "PE
             draw.line([(x1 - int(bw * 0.08), sh_y), (x1 - 2, sh_y)], fill=(250, 204, 21), width=3)
             draw.text((x0 + 6, y0 + 6), "HOMBROS", fill=(250, 204, 21), font=f_sm)
             draw.text((x1 - 86, y0 + 6), "HOMBROS", fill=(250, 204, 21), font=f_sm)
-            draw.text((x0 + bw // 2 - 32, y0 + 6), "CUELLO", fill=(148, 163, 184), font=f_sm)
-            draw.text((x0 + 6, y0 + bh // 2), "COST.", fill=(148, 163, 184), font=f_sm)
-            draw.text((x1 - 52, y0 + bh // 2), "COST.", fill=(148, 163, 184), font=f_sm)
+            draw.text((x0 + bw // 2 - 32, y0 + 6), "COLLAR", fill=(148, 163, 184), font=f_sm)
+            draw.text((x0 + 6, y0 + bh // 2), "SEAM", fill=(148, 163, 184), font=f_sm)
+            draw.text((x1 - 52, y0 + bh // 2), "SEAM", fill=(148, 163, 184), font=f_sm)
         elif key in ("sleeve_l", "sleeve_r"):
             cuff_y = y0 + int(bh * 0.85)
             draw.line([(x0 + 2, cuff_y), (x0 + int(bw * 0.12), cuff_y)], fill=(250, 204, 21), width=3)
             draw.line([(x1 - int(bw * 0.12), cuff_y), (x1 - 2, cuff_y)], fill=(250, 204, 21), width=3)
-            draw.text((x0 + 6, y0 + 6), "HOMBRO ↑", fill=(250, 204, 21), font=f_sm)
-            draw.text((x0 + 6, y1 - 24), "PUÑO ↓", fill=(250, 204, 21), font=f_sm)
+            draw.text((x0 + 6, y0 + 6), "SHOULDER ↑", fill=(250, 204, 21), font=f_sm)
+            draw.text((x0 + 6, y1 - 24), "CUFF ↓", fill=(250, 204, 21), font=f_sm)
         elif key in ("shorts_r", "shorts_l"):
-            draw.text((x0 + 6, y0 + 6), "CINTURA ↑", fill=(250, 204, 21), font=f_sm)
-            draw.text((x0 + 6, y1 - 24), "RUEDO ↓", fill=(148, 163, 184), font=f_sm)
+            draw.text((x0 + 6, y0 + 6), "WAIST ↑", fill=(250, 204, 21), font=f_sm)
+            draw.text((x0 + 6, y1 - 24), "HEM ↓", fill=(148, 163, 184), font=f_sm)
         elif key in ("sock_r", "sock_l"):
-            draw.text((x0 + 6, y0 + 6), "ARRIBA ↑", fill=(250, 204, 21), font=f_sm)
-            draw.text((x0 + 6, y1 - 24), "PIE ↓", fill=(148, 163, 184), font=f_sm)
+            draw.text((x0 + 6, y0 + 6), "TOP ↑", fill=(250, 204, 21), font=f_sm)
+            draw.text((x0 + 6, y1 - 24), "FOOT ↓", fill=(148, 163, 184), font=f_sm)
 
     return tpl
 
