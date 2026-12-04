@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.20 (2026-12-04)
+- **Fixed: "Could not open Blender: Blender script not found ... \_MEI...\pes6otpe\blender_kit_studio_addon.py"** in the Windows .exe. PyInstaller only bundles modules that OTPE imports; the Blender Kit Studio script is run by Blender, not imported, so it was never inside the .exe. The release build now passes `--add-data "pes6otpe/blender_kit_studio_addon.py;pes6otpe"`.
+- The script is copied to `%TEMP%\pes6otpe_blender\` before launching Blender, so Blender keeps working even after OTPE closes (the one-file `_MEI...` folder is deleted on exit).
+- New regression test `test_blender_addon_packaged` (fails if `release.yml` drops the `--add-data`).
+
 ## 0.0.19 (2026-12-04)
 - **Everything in English, not only the UI**: `docs/KIT_CREATION_GUIDE.md` translated, Spanish leftovers removed from CHANGELOG, docstrings, comments and tests.
 - Blender Kit Studio object names are now English: `PES6_Shirt`, `PES6_Shorts`, `PES6_Socks`, `PES6_Mannequin` (were `PES6_Polera`, `PES6_Short`, `PES6_Medias`, `PES6_Maniqui`).

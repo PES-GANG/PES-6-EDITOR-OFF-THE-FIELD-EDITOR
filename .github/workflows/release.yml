@@ -42,7 +42,7 @@ jobs:
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          python -m PyInstaller --noconfirm --onefile --windowed --name "PES6.OTPE.$v" run_otpe.py
+          python -m PyInstaller --noconfirm --onefile --windowed --name "PES6.OTPE.$v" --add-data "pes6otpe/blender_kit_studio_addon.py;pes6otpe" run_otpe.py
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

@@ -278,6 +278,26 @@ def test_kit_transformer_roundtrip():
     print("OK: Kit Transformer (Photoshop & Per-Garment Blender Templates) verified")
 
 
+def test_blender_addon_packaged():
+    """The .exe must ship the Blender script (Blender runs it, OTPE never imports it)."""
+    import tempfile
+    from pes6otpe.blender_studio import ADDON_NAME, find_blender_addon, stage_blender_addon
+
+    src = find_blender_addon()
+    assert src is not None and src.name == ADDON_NAME, "Blender Kit Studio script missing"
+    with tempfile.TemporaryDirectory() as tmp:
+        staged = stage_blender_addon(Path(tmp) / "blender")
+        assert staged.is_file() and staged.read_bytes() == src.read_bytes()
+
+    root = Path(__file__).resolve().parents[1]
+    wf = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert f"pes6otpe/{ADDON_NAME};pes6otpe" in wf, (
+        "release.yml must pass --add-data for the Blender script or the .exe "
+        "shows 'Blender script not found'"
+    )
+    print("OK: Blender Kit Studio script is bundled and staged")
+
+
 def test_gui_smoke():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
@@ -367,5 +387,6 @@ if __name__ == "__main__":
     test_back_name_number_layout()
     test_club_front_number_and_mono_names()
     test_kit_transformer_roundtrip()
+    test_blender_addon_packaged()
     test_gui_smoke()
     print("ALL TESTS PASSED")

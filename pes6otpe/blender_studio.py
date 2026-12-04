@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
@@ -34,6 +35,46 @@ def find_blender_executable() -> Optional[Path]:
     return None
 
 
+ADDON_NAME = "blender_kit_studio_addon.py"
+
+
+def find_blender_addon() -> Optional[Path]:
+    """Locate the Blender Kit Studio script, from source or from a PyInstaller build.
+
+    Blender runs this file in its own Python, so OTPE never imports it and
+    PyInstaller only ships it when the build passes
+    ``--add-data "pes6otpe/blender_kit_studio_addon.py;pes6otpe"``.
+    """
+    candidates = [Path(__file__).resolve().parent / ADDON_NAME]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "pes6otpe" / ADDON_NAME)
+    if getattr(sys, "frozen", False):
+        candidates.append(Path(sys.executable).resolve().parent / ADDON_NAME)
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def stage_blender_addon(work_dir: Path) -> Path:
+    """Copy the Blender script to a stable folder and return its path.
+
+    A one-file .exe unpacks into a ``_MEI...`` temp folder that is deleted when
+    OTPE closes; Blender may outlive OTPE, so it gets its own copy.
+    """
+    src = find_blender_addon()
+    if src is None:
+        raise FileNotFoundError(
+            f"Blender script not found ({ADDON_NAME}). "
+            "This OTPE build is missing it; download the latest release."
+        )
+    work_dir.mkdir(parents=True, exist_ok=True)
+    dst = work_dir / ADDON_NAME
+    shutil.copyfile(src, dst)
+    return dst
+
+
 def launch_blender_kit_studio(
     all_png: Image.Image,
     slot_code: str,
@@ -52,9 +93,7 @@ def launch_blender_kit_studio(
     tpl_img = build_blender_template_from_pes6(all_png.convert("RGB"), focus_part=focus_part)
     tpl_img.save(tex_path, format="PNG")
 
-    addon_path = Path(__file__).resolve().parent / "blender_kit_studio_addon.py"
-    if not addon_path.exists():
-        raise FileNotFoundError(f"Blender script not found: {addon_path}")
+    addon_path = stage_blender_addon(work_dir)
 
     proc = subprocess.Popen(
         [str(exe), "--python", str(addon_path), "--", str(tex_path), sleeve_length, focus_part],
