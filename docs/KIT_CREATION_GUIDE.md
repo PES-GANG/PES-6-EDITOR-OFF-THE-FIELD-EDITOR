@@ -16,7 +16,12 @@ Si no se cumplen estas 3 reglas, PES 6 mostrará **errores gráficos** aunque el
    - `num_shorts.png`: `256×128`, misma grilla `0-9` con rampa de alfa canónica en los 16 índices (`0..1` transparente, `2..15` alfa `21..255`) para `shorts.num-pal.<slot>`.
    - **Nunca** guardarlos como 32-bit `RGBA` ni como PNG de 8 bits con 255 colores: `kserv.dll` (`ApplyDIBTo4Bit` / `ApplyPalFromDIB`) solo copia las primeras **16 entradas de paleta** (`0x40` bytes) y trunca índices de 8 bits con `idx & 0x0F`, lo que corrompe o hace desaparecer los dorsales in-game.
    - `pes6otpe.kit_builder.export_kit_folder()` ya aplica `_save_pes6_indexed_png()` y `_save_pes6_shorts_pal_png()` automáticamente.
-3. **`config.txt` en codificación `windows-1252` con saltos `\r\n`:**
+3. **Grillas de glifos (verificado con kits reales del PECH y Den Patch y con el código de `kitserver6`):**
+   - `num_back.png` / `num_shorts.png`: celdas de **32×64**; `0-4` en la fila de arriba y `5-9` en la de abajo, **solo en `x = 0..160`** (la mitad derecha queda vacía). Si se reparten los 5 dígitos en los 256 px, el juego lee celdas vacías y el dorsal no aparece o sale otro número.
+   - `font.png`: 14 columnas × 2 filas (`≈18,3 × 32` px), letras de ~21 px alineadas abajo.
+   - Los glifos deben llenar la celda y contrastar con el color de la camiseta (un dorsal blanco sobre camiseta blanca "no existe").
+   - `kserv` **no tiene clave `font`**: carga `font.png` por nombre fijo. `shirt.number.location` es el número **frontal** (selecciones): `center|topright|off`.
+4. **`config.txt` en codificación `windows-1252` con saltos `\r\n`:**
    - Debe incluir:
      ```ini
      description = "Nombre del Uniforme"
@@ -24,12 +29,11 @@ Si no se cumplen estas 3 reglas, PES 6 mostrará **errores gráficos** aunque el
      collar = yes
      name.location = top
      name.shape = type1
-     shirt.number.location = center
+     shirt.number.location = center   # número FRONTAL (solo selecciones): center|topright|off
      shorts.number.location = left
      radar.color = FFFFFF
      shorts.color = FFFFFF
      numbers = "num_back.png"
-     font = "font.png"
      shorts.num-pal.pa = "num_shorts.png"
      ```
 

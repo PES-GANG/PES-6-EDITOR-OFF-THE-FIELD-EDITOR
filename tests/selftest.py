@@ -128,6 +128,48 @@ def test_core_and_designer():
     print("OK: Designer, Stickers, Fonts, Multi-Slot & Team Export")
 
 
+def test_back_name_number_layout():
+    """Regression 0.0.15: back name/number must use the real Kitserver 6 glyph grid and valid config values."""
+    import numpy as np
+
+    from pes6otpe.kit_builder import ensure_number_contrast, generate_config_txt
+
+    params = QuickKitParams(font_fill_color=(250, 250, 250), font_outline_color=(20, 20, 20), font_outline_width=2)
+
+    # num_back: digits in 32x64 cells, columns 0..4 only (x < 160); right part must stay empty.
+    nums = np.asarray(render_numbers_png(params, (256, 128)))[:, :, 3] > 40
+    assert not nums[:, 162:].any(), "digits leaked outside x=0..160 (old 51px grid)"
+    for row in range(2):
+        for col in range(5):
+            cell = nums[row * 64:(row + 1) * 64, col * 32:(col + 1) * 32]
+            ys, xs = np.where(cell)
+            assert xs.size > 0, f"digit {row * 5 + col} missing"
+            assert ys.max() - ys.min() >= 40, f"digit {row * 5 + col} too small ({ys.max() - ys.min()} px tall)"
+
+    # font.png: 14 x 2 cells of ~18.3x32, every letter present and >= 16 px tall.
+    font = np.asarray(render_font_png(params))[:, :, 3] > 40
+    cw = 256 / 14.0
+    for i, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
+        col, row = i % 14, i // 14
+        cell = font[row * 32:(row + 1) * 32, int(col * cw):int((col + 1) * cw)]
+        ys, _ = np.where(cell)
+        assert ys.size > 0 and ys.max() - ys.min() >= 16, f"letter {ch} missing/too small"
+
+    # config.txt: only values kserv (gdb.cpp) accepts; legacy "top" -> "topright"; no fake "font" key.
+    params.shirt_number_location = "top"
+    cfg = generate_config_txt(Image.new("RGBA", (1024, 1024), (200, 30, 30, 255)), params)
+    assert "shirt.number.location = topright" in cfg
+    assert "\nfont =" not in cfg and "shorts.num-pal.pa" in cfg
+
+    # Contrast guard: white numbers on a white shirt get switched to dark.
+    p2 = QuickKitParams(font_fill_color=(248, 247, 242))
+    assert ensure_number_contrast(p2, (248, 247, 242)) is not None and p2.font_fill_color == (20, 20, 20)
+    p3 = QuickKitParams(font_fill_color=(20, 20, 20))
+    assert ensure_number_contrast(p3, (248, 247, 242)) is None
+
+    print("OK: Back name/number grid (32x64), font grid (14x2), kserv config values, contrast")
+
+
 def test_kit_transformer_roundtrip():
     tpl = generate_photoshop_template(with_subtle_guides=False)
     assert tpl.size == (SHEET_W, SHEET_H)
@@ -250,6 +292,7 @@ def test_gui_smoke():
 
 if __name__ == "__main__":
     test_core_and_designer()
+    test_back_name_number_layout()
     test_kit_transformer_roundtrip()
     test_gui_smoke()
     print("ALL TESTS PASSED")

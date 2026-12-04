@@ -9,7 +9,7 @@ PES 6 Kitserver "pes6" template coordinate system (512 x 256 normalized units):
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 import math
 from pathlib import Path
@@ -144,8 +144,8 @@ class QuickKitParams:
     model: int = 33
     collar: bool = True
     name_location: str = "top"  # "top" | "bottom" | "off"
-    name_shape: str = "type1"  # "type1" (straight) | "type2" (curved) | "type3"
-    shirt_number_location: str = "center"  # "center" | "top" | "off"
+    name_shape: str = "type1"  # "type1" (straight) | "type2" (slightly curved) | "type3" (curved)
+    shirt_number_location: str = "center"  # "center" | "topright" | "off" (front number, kserv only uses it for national teams)
     shorts_number_location: str = "left"  # "left" | "right" | "both" | "off"
 
 
@@ -296,12 +296,19 @@ def list_system_fonts() -> List[Tuple[str, str]]:
 
 
 def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """Load a scalable font. Never silently falls back to PIL's tiny 6x11 bitmap font if avoidable.
+
+    Order: user font -> Windows bold fonts -> Linux DejaVu -> Pillow's bundled scalable font
+    (``load_default(size)``, Pillow >= 10.1) -> legacy bitmap font (last resort).
+    """
     candidates = [font_path] if font_path else []
     candidates.extend([
         "C:/Windows/Fonts/arialbd.ttf",
         "C:/Windows/Fonts/impact.ttf",
         "C:/Windows/Fonts/segoeuib.ttf",
         "C:/Windows/Fonts/arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
     ])
     for path in candidates:
         if path and Path(path).exists():
@@ -309,69 +316,140 @@ def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.
                 return ImageFont.truetype(path, size=size)
             except Exception:
                 continue
-    return ImageFont.load_default()
+    try:
+        return ImageFont.load_default(size=size)
+    except Exception:
+        return ImageFont.load_default()
+
+
+# ---- Kitserver 6 glyph grids (verified against real PECH / Den Patch kits, 2026-12-04) ----
+# num_back.png / num_shorts.png (256x128): 8 columns x 2 rows of 32x64 cells.
+#   Digits 0-4 occupy columns 0..4 of row 0 and 5-9 columns 0..4 of row 1 (x = 0..160).
+#   Columns 5..7 (x = 160..256) are NOT digits; the game never samples them for 0-9.
+#   Glyph ink box inside each 32x64 cell ~= x 2..29, y 3..58 (fills the cell).
+# font.png (256x64): 14 columns x 2 rows, cell = 256/14 (~18.29) x 32.
+#   Row 0: A..N, row 1: O..Z '.' ' '. Glyph ink ~14 px wide x ~21 px tall, bottom-aligned (y ~7..29).
+NUMBERS_GRID_COLS = 8
+NUMBERS_GRID_ROWS = 2
+FONT_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ. "
+FONT_GRID_COLS = 14
+FONT_GRID_ROWS = 2
+
+_GLYPH_RENDER_PX = 160  # glyphs are drawn big and then downscaled into their cell
+
+
+def _render_glyph_big(ch: str, params: QuickKitParams, target_h: int) -> Optional[Image.Image]:
+    """Render one glyph large (fill + outline) and crop to its ink bbox. Outline scales to target size."""
+    font = _load_font(params.font_path, _GLYPH_RENDER_PX)
+    scale = _GLYPH_RENDER_PX / max(1.0, float(target_h))
+    sw = int(round(max(0, int(params.font_outline_width)) * scale * 0.55))
+    pad = _GLYPH_RENDER_PX // 2 + sw * 2
+    canvas = Image.new("RGBA", (_GLYPH_RENDER_PX * 2 + pad * 2, _GLYPH_RENDER_PX * 2 + pad * 2), (0, 0, 0, 0))
+    d = ImageDraw.Draw(canvas)
+    kwargs = {}
+    if sw > 0:
+        kwargs = {"stroke_width": sw, "stroke_fill": (*params.font_outline_color, 255)}
+    try:
+        d.text((canvas.width // 2, canvas.height // 2), ch, font=font, fill=(*params.font_fill_color, 255), anchor="mm", **kwargs)
+    except Exception:  # legacy bitmap font without anchor/stroke support
+        d.text((pad, pad), ch, font=font, fill=(*params.font_fill_color, 255))
+    bbox = canvas.getchannel("A").getbbox()
+    if bbox is None:
+        return None
+    return canvas.crop(bbox)
+
+
+def _fit_glyphs_into_grid(
+    chars: str,
+    params: QuickKitParams,
+    size: Tuple[int, int],
+    cols: int,
+    rows: int,
+    box_w_frac: float,
+    box_h_frac: float,
+    bottom_margin_frac: float,
+    uniform_height: bool,
+) -> Image.Image:
+    """Place chars[i] at cell (i % per_row, i // per_row), scaled to fill the ink box of the cell."""
+    w, h = size
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    cell_w = w / float(cols)
+    cell_h = h / float(rows)
+    box_w = cell_w * box_w_frac
+    box_h = cell_h * box_h_frac
+    glyphs = [(_render_glyph_big(ch, params, int(box_h)) if ch.strip() else None) for ch in chars]
+    # Reference = median glyph height, so a tall J/Q does not shrink every other letter.
+    heights = sorted(g.height for g in glyphs if g is not None)
+    ref_h = heights[len(heights) // 2] if heights else 1
+    per_row = int(math.ceil(len(chars) / float(rows)))
+    for i, g in enumerate(glyphs):
+        if g is None:
+            continue
+        # Same vertical scale for every glyph (constant cap height; '.' stays small). Wide glyphs are
+        # condensed horizontally instead of shrunk, like the hand-made fonts of real patch kits.
+        s = box_h / float(ref_h if uniform_height else g.height)
+        gh = max(1, min(int(round(g.height * s)), int(cell_h * (1.0 - bottom_margin_frac)) - 1))
+        gw = max(1, min(int(round(g.width * s)), int(box_w)))
+        glyph = g.resize((gw, gh), Image.Resampling.LANCZOS)
+        col = i % per_row
+        row = i // per_row
+        x0 = int(round(col * cell_w + (cell_w - gw) / 2.0))
+        y_bottom = (row + 1) * cell_h - cell_h * bottom_margin_frac
+        y0 = int(round(y_bottom - gh))
+        img.alpha_composite(glyph, (max(0, x0), max(0, y0)))
+    return img
 
 
 def render_font_png(params: QuickKitParams) -> Image.Image:
-    """Generate Kitserver 6 `font.png` (256x64 RGBA, 2 rows x 14 cols: A-Z, '.', ' ')."""
-    w, h = 256, 64
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ. "
-    cell_w = w / 14.0
-    cell_h = h / 2.0
-    font = _load_font(params.font_path, 22)
-    fill = (*params.font_fill_color, 255)
-    stroke = (*params.font_outline_color, 255)
-    sw = max(0, int(params.font_outline_width))
+    """Generate Kitserver 6 `font.png` (256x64 RGBA, 2 rows x 14 cols: A-Z, '.', ' ').
 
-    for idx, ch in enumerate(chars):
-        if ch == " ":
-            continue
-        col = idx % 14
-        row = idx // 14
-        cx = int((col + 0.5) * cell_w)
-        cy = int((row + 0.5) * cell_h)
-        draw.text(
-            (cx, cy),
-            ch,
-            font=font,
-            fill=fill,
-            anchor="mm",
-            stroke_width=sw,
-            stroke_fill=stroke if sw > 0 else None,
-        )
-    return img
+    Letters are bottom-aligned and fill ~66% of the 32 px row height, like real patch kits.
+    """
+    return _fit_glyphs_into_grid(
+        FONT_CHARS, params, (256, 64), FONT_GRID_COLS, FONT_GRID_ROWS,
+        box_w_frac=0.86, box_h_frac=0.68, bottom_margin_frac=0.08, uniform_height=True,
+    )
 
 
 def render_numbers_png(params: QuickKitParams, size: Tuple[int, int] = (256, 128)) -> Image.Image:
-    """Generate Kitserver 6 `num_back.png` (256x128) or `num_shorts.png` (128x64): 2 rows x 5 cols (0-9)."""
+    """Generate Kitserver 6 `num_back.png` / `num_shorts.png` (256x128).
+
+    Layout used by PES 6: 32x64 cells, digits 0-4 in row 0 and 5-9 in row 1, only columns 0..4
+    (x = 0..160). Spreading 5 digits across the full 256 px width (old OTPE <= 0.0.14) makes the game
+    sample half-empty cells, so back numbers come out missing or wrong.
+    """
     w, h = size
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    cell_w = w / 5.0
-    cell_h = h / 2.0
-    font_size = max(14, int(cell_h * 0.78))
-    font = _load_font(params.font_path, font_size)
-    fill = (*params.font_fill_color, 255)
-    stroke = (*params.font_outline_color, 255)
-    sw = max(0, int(params.font_outline_width * (h / 128.0)))
-
-    for digit in range(10):
-        col = digit % 5
-        row = digit // 5
-        cx = int((col + 0.5) * cell_w)
-        cy = int((row + 0.5) * cell_h)
-        draw.text(
-            (cx, cy),
-            str(digit),
-            font=font,
-            fill=fill,
-            anchor="mm",
-            stroke_width=sw,
-            stroke_fill=stroke if sw > 0 else None,
-        )
+    cell_w = w / float(NUMBERS_GRID_COLS)
+    digits_area = _fit_glyphs_into_grid(
+        "0123456789", params, (int(round(cell_w * 5)), h), 5, NUMBERS_GRID_ROWS,
+        box_w_frac=0.86, box_h_frac=0.86, bottom_margin_frac=0.06, uniform_height=True,
+    )
+    img.alpha_composite(digits_area, (0, 0))
     return img
+
+
+def _color_dist(a: RGB, b: RGB) -> float:
+    return math.sqrt(sum((int(x) - int(y)) ** 2 for x, y in zip(a, b)))
+
+
+def ensure_number_contrast(params: QuickKitParams, back_color: RGB, min_dist: float = 90.0) -> Optional[str]:
+    """If the number fill colour is (almost) the shirt colour, switch it to black/white so it is readable.
+
+    Returns a human-readable note when a change was made, else None.
+    """
+    if _color_dist(params.font_fill_color, back_color) >= min_dist:
+        return None
+    lum = 0.299 * back_color[0] + 0.587 * back_color[1] + 0.114 * back_color[2]
+    new_fill: RGB = (20, 20, 20) if lum > 140 else (250, 250, 250)
+    old = params.font_fill_color
+    params.font_fill_color = new_fill
+    if _color_dist(params.font_outline_color, new_fill) < 60:
+        params.font_outline_color = (250, 250, 250) if new_fill == (20, 20, 20) else (20, 20, 20)
+    return (
+        f"Color de dorsal {hex_rgb(old)} casi igual a la camiseta {hex_rgb(back_color)}: "
+        f"se usó {hex_rgb(new_fill)} para que el nombre/número se vea."
+    )
 
 
 # ------------------------------------------------------------------ Photo utilities
@@ -612,9 +690,10 @@ def compose_back_preview_with_guides(back_torso: Image.Image, params: QuickKitPa
             stroke_fill=stroke if sw > 0 else None,
         )
 
-    # Number box preview
-    if params.shirt_number_location != "off":
-        num_y = int(h * (0.48 if params.shirt_number_location == "center" else 0.36))
+    # Number box preview. The BACK number is always printed by PES 6; shirt.number.location only
+    # controls the small FRONT number (national teams), so it must not hide the back preview.
+    if True:
+        num_y = int(h * 0.48)
         if params.show_back_guides:
             d.rectangle((int(w * 0.24), num_y - int(h * 0.18), int(w * 0.76), num_y + int(h * 0.18)), outline=(90, 190, 255, 200), width=2)
         num_font = _load_font(params.font_path, max(36, int(h * 0.29)))
@@ -967,6 +1046,23 @@ def detect_kit_colors(all_png: Image.Image) -> Tuple[RGB, RGB]:
     return shirt, shorts
 
 
+_KSERV_VALUES = {
+    # Exact values accepted by kitserver6 src/gdb.cpp (gdbLoadConfig). Anything else is silently ignored.
+    "name.location": ("off", "top", "bottom"),
+    "name.shape": ("type1", "type2", "type3"),
+    "shirt.number.location": ("off", "center", "topright"),
+    "shorts.number.location": ("off", "left", "right", "both"),
+}
+_KSERV_ALIASES = {"top": "topright", "top-right": "topright", "topRight": "topright", "centre": "center"}
+
+
+def _kserv_value(key: str, value: str, default: str) -> str:
+    v = (value or "").strip()
+    if key == "shirt.number.location":
+        v = _KSERV_ALIASES.get(v, v)
+    return v if v in _KSERV_VALUES[key] else default
+
+
 def generate_config_txt(all_png: Image.Image, params: QuickKitParams) -> str:
     shirt, shorts = detect_kit_colors(all_png)
     lines = [
@@ -974,19 +1070,30 @@ def generate_config_txt(all_png: Image.Image, params: QuickKitParams) -> str:
         f'description = "{params.description}"',
         f"model = {int(params.model)}",
         f"collar = {'yes' if params.collar else 'no'}",
-        f"name.location = {params.name_location}",
-        f"name.shape = {params.name_shape}",
-        f"shirt.number.location = {params.shirt_number_location}",
-        f"shorts.number.location = {params.shorts_number_location}",
+        f"name.location = {_kserv_value('name.location', params.name_location, 'top')}",
+        f"name.shape = {_kserv_value('name.shape', params.name_shape, 'type1')}",
+        f"shirt.number.location = {_kserv_value('shirt.number.location', params.shirt_number_location, 'center')}",
+        f"shorts.number.location = {_kserv_value('shorts.number.location', params.shorts_number_location, 'left')}",
         f"radar.color = {hex_rgb(shirt)}",
         f"shorts.color = {hex_rgb(shorts)}",
     ]
     if params.generate_font_files:
+        # kserv loads <kit>\font.png by fixed name (there is no "font" key in gdb.cpp); the numbers
+        # texture is the file named by "numbers". shorts.num-pal.<folder> must match the kit folder name.
         lines.append('numbers = "num_back.png"')
-        lines.append('font = "font.png"')
         if params.slot_code:
             lines.append(f'shorts.num-pal.{params.slot_code} = "num_shorts.png"')
     return "\r\n".join(lines) + "\r\n"
+
+
+def detect_back_color(all_png: Image.Image) -> RGB:
+    """Median colour of the back torso area (where name and number are printed)."""
+    w, h = all_png.size
+    sx, sy = w / 512.0, h / 256.0
+    crop = np.asarray(
+        all_png.convert("RGB").crop((int(370 * sx), int(15 * sy), int(457 * sx), int(80 * sy)))
+    ).reshape(-1, 3)
+    return tuple(int(v) for v in np.median(crop, axis=0))  # type: ignore[return-value]
 
 
 def _save_pes6_indexed_png(im: Image.Image, path: Path):
@@ -1053,8 +1160,15 @@ def _save_pes6_shorts_pal_png(im: Image.Image, fill_color: RGB, path: Path):
     out_im.save(path, format="PNG", bits=4, transparency=bytes(trns))
 
 
+LAST_EXPORT_NOTES: List[str] = []
+
+
 def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParams) -> Tuple[Path, Path]:
-    """Export all.png, config.txt, and optionally font/number PNGs to out_dir with backups."""
+    """Export all.png, config.txt, and optionally font/number PNGs to out_dir with backups.
+
+    Notes about automatic fixes (e.g. number colour equal to the shirt) are left in LAST_EXPORT_NOTES.
+    """
+    LAST_EXPORT_NOTES.clear()
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     png_path = out_dir / "all.png"
@@ -1072,9 +1186,20 @@ def export_kit_folder(out_dir: Path, all_png: Image.Image, params: QuickKitParam
     cfg_path.write_text(generate_config_txt(all_png, params), encoding="windows-1252", errors="replace")
 
     if params.generate_font_files:
-        _save_pes6_indexed_png(render_font_png(params), out_dir / "font.png")
-        _save_pes6_indexed_png(render_numbers_png(params, (256, 128)), out_dir / "num_back.png")
-        _save_pes6_shorts_pal_png(render_numbers_png(params, (256, 128)), params.font_fill_color, out_dir / "num_shorts.png")
+        back_params = replace(params)
+        note = ensure_number_contrast(back_params, detect_back_color(all_png))
+        if note:
+            LAST_EXPORT_NOTES.append("Espalda: " + note)
+        _save_pes6_indexed_png(render_font_png(back_params), out_dir / "font.png")
+        _save_pes6_indexed_png(render_numbers_png(back_params, (256, 128)), out_dir / "num_back.png")
+
+        shorts_params = replace(params)
+        note = ensure_number_contrast(shorts_params, detect_kit_colors(all_png)[1])
+        if note:
+            LAST_EXPORT_NOTES.append("Short: " + note)
+        _save_pes6_shorts_pal_png(
+            render_numbers_png(shorts_params, (256, 128)), shorts_params.font_fill_color, out_dir / "num_shorts.png"
+        )
 
     return png_path, cfg_path
 
@@ -1341,9 +1466,9 @@ def render_3d_preview_texture(
 
     # 2. Back shirt number (u centered at 413.5)
     num_txt = (params.sample_number.strip() or "10")[:2]
-    if params.shirt_number_location != "off":
+    if True:  # back number is always printed in-game (shirt.number.location = front number only)
         num_font = _load_font(params.font_path, max(24, int(round(36 * sy))))
-        num_v = 34.0 if params.shirt_number_location == "top" else 48.0
+        num_v = 48.0
         draw.text(
             (int(413.5 * sx), int(num_v * sy)),
             num_txt,

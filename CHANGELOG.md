@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.15 (2026-12-04)
+- **Fixed: kits exported by OTPE showed no player name/number on the back in-game** (verified against `kitserver6` source and real PECH PATCH 2026 / Den Patch 2026-27 kits):
+  - `num_back.png` / `num_shorts.png` now use the real Kitserver 6 grid: **32×64 cells**, digits `0-4` in row 0 and `5-9` in row 1, only in `x = 0..160` (columns 5–7 stay empty). Earlier versions spread the 5 digits over the full 256 px (51 px cells), so the game sampled half-empty cells and the back number came out missing or as the wrong digit.
+  - Glyphs are now drawn large and fitted to their cell (digits ~55 px tall, letters ~21 px, condensed horizontally like real patch fonts). Earlier versions could fall back to PIL's 6×11 bitmap font and produce ~10 px digits that were invisible on the pitch. `_load_font()` now falls back to Pillow's scalable font (`load_default(size)`) before the bitmap font.
+  - Contrast guard on export: if the number colour is almost the shirt colour (e.g. white numbers on a white shirt, lime on lime) it is switched to black/white for that kit, and the export dialog says so (`LAST_EXPORT_NOTES`).
+  - `config.txt` values are validated against what `kserv` accepts (`gdb.cpp`): `shirt.number.location` is `center|topright|off` (old `top` → `topright`). The useless `font = "font.png"` key is no longer written (kserv loads `font.png` by fixed name).
+  - `shirt.number.location` is the **front** number (national teams only); the GUI label now says so and the back preview always shows the back number.
+- Note: kits exported with OTPE ≤ 0.0.12 (8-bit, 256 colours, 1-byte `tRNS`) render invisible names/numbers because `kserv` (`ApplyAlphaChunk`) only receives alpha for palette index 0. Re-export them with 0.0.15.
+- New regression test `test_back_name_number_layout`.
+
 ## 0.0.13 (2026-12-03)
 - Fixed in-game `font.png`, `num_back.png`, and `num_shorts.png` (dorsales) rendering in Kitserver 6 (`kserv.dll`):
   - Exported all three files as **4-bit indexed PNG** (`bit_depth=4`, `color_type=3`, 16-entry `PLTE` + 16-byte `tRNS` with index `0` transparent) instead of 255-color 8-bit PNG (which `kserv.dll` truncated with `idx & 0x0F` and 16-entry palette cap).

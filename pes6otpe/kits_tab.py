@@ -44,6 +44,7 @@ from .kit_builder import (
     build_kit_from_slot,
     default_team_slots,
     draw_template_guides,
+    LAST_EXPORT_NOTES,
     export_kit_folder,
     export_team_slots,
     hex_rgb,
@@ -695,7 +696,11 @@ class KitsTab(QWidget):
         self.cmb_name_shape.currentIndexChanged.connect(self._on_ui_changed)
 
         self.cmb_shirt_num = QComboBox()
-        for label, val in (("Centro (center)", "center"), ("Arriba (top)", "top"), ("No number (off)", "off")):
+        for label, val in (
+            ("Centro (center)", "center"),
+            ("Arriba derecha (topright)", "topright"),
+            ("Sin número frontal (off)", "off"),
+        ):
             self.cmb_shirt_num.addItem(label, val)
         self.cmb_shirt_num.currentIndexChanged.connect(self._on_ui_changed)
 
@@ -711,7 +716,7 @@ class KitsTab(QWidget):
 
         loc_form.addRow("Name position:", self.cmb_name_loc)
         loc_form.addRow("Forma nombre:", self.cmb_name_shape)
-        loc_form.addRow("Shirt number:", self.cmb_shirt_num)
+        loc_form.addRow("Número frontal (selecciones):", self.cmb_shirt_num)
         loc_form.addRow("Shorts number:", self.cmb_shorts_num)
         lay.addWidget(loc_box)
 
@@ -1208,7 +1213,9 @@ class KitsTab(QWidget):
 
         self._set_combo_by_data(self.cmb_name_loc, p.name_location)
         self._set_combo_by_data(self.cmb_name_shape, p.name_shape)
-        self._set_combo_by_data(self.cmb_shirt_num, p.shirt_number_location)
+        self._set_combo_by_data(
+            self.cmb_shirt_num, "topright" if p.shirt_number_location == "top" else p.shirt_number_location
+        )
         self._set_combo_by_data(self.cmb_shorts_num, p.shorts_number_location)
 
         self.chk_back_box.setChecked(p.back_box_enabled)
@@ -1434,7 +1441,8 @@ class KitsTab(QWidget):
             out_dir = out_dir / slot.params.slot_code
         png_path, _ = export_kit_folder(out_dir, self._last_all_png, slot.params)
         self.lbl_status.setText(f"Exportado [{slot.params.slot_code}] en {out_dir}")
-        QMessageBox.information(self, "Uniform Exported", f"Files saved in:\n{png_path.parent}")
+        notes = "\n\n" + "\n".join(LAST_EXPORT_NOTES) if LAST_EXPORT_NOTES else ""
+        QMessageBox.information(self, "Uniform Exported", f"Files saved in:\n{png_path.parent}{notes}")
 
     def _export_all_team_slots(self):
         folder = QFileDialog.getExistingDirectory(self, "Select team root folder (pa, pb, ga, gb...)", self._last_dir)
