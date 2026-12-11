@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0 (2026-12-11)
+- **OTPE + PES 6 Stealer + PES 6 Daily Updater in one program**, like EZ MISC. EDITOR (Stealer + Daily Updater) for Football Life:
+  - New **Stealer** tab: the whole PES 6 Stealer (0.0.14 → 0.0.15, code in `pes6stealer/`). It is built when you pick the source, so opening OTPE stays fast. Closing OTPE asks to save stolen squads that were not saved.
+  - New **Daily Updater** tab: drives `PES6DailyEdit.exe` (Rust engine, code in `daily-updater/`): Inspect / Preview / Update with live output, clubs filter, last match, ids 4784–4999, and a button for the engine's full window. The release `.exe` carries the engine inside (copied to `%TEMP%\pes6otpe_daily\` before running, like the Blender script) and the release also publishes `PES6DailyEdit.exe` alone.
+- **Stealer, updated after EZ MISC. EDITOR's Stealer:**
+  - New source **FL World Pack (GigaPack .zip)**: squads, emblems and Sider kits read straight from an FL Mod Studio World Pack `.zip` (`pes6stealer/worldzip.py`, port of `ZipWorldAdapter`). Kit folders are extracted to a cache only when a team's kits are opened; `map.txt` paths with `..` are refused.
+  - New **Steal whole league...**: every team of the selected league into the option file at once — auto-mapped to the PES 6 club with its name, *Fill the rest from* gives the others consecutive clubs (replace a PES 6 league slot by slot), optional club renaming and kits installed in `GDB\uni` (kit id = club + 64). PES 6 cannot create clubs, so unlike FL the league is replaced, not created.
+- Release workflow builds and tests everything (Python self-tests, `cargo test -p pes6-save`); new `test.yml` for pull requests (with the Daily Updater's known skipped tests).
+- `VERSION` and `__version__` agree again (0.0.20 vs 0.0.19 before).
+
 ## 0.0.20 (2026-12-04)
 - **Fixed: "Could not open Blender: Blender script not found ... \_MEI...\pes6otpe\blender_kit_studio_addon.py"** in the Windows .exe. PyInstaller only bundles modules that OTPE imports; the Blender Kit Studio script is run by Blender, not imported, so it was never inside the .exe. The release build now passes `--add-data "pes6otpe/blender_kit_studio_addon.py;pes6otpe"`.
 - The script is copied to `%TEMP%\pes6otpe_blender\` before launching Blender, so Blender keeps working even after OTPE closes (the one-file `_MEI...` folder is deleted on exit).

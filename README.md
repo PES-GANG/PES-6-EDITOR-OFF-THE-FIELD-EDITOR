@@ -2,9 +2,27 @@
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/javierchileno33)
 
-**Off The Pitch Editor** for **Pro Evolution Soccer 6 (PC)** — a rapid off-the-pitch asset creation suite built in Python + PySide6.
+**Off The Pitch Editor** for **Pro Evolution Soccer 6 (PC)** — one program for kits, stealing squads/kits from Football Life / PES 2021, and daily real-world squad updates. Built like [EZ MISC. EDITOR](https://github.com/javierchileno33/FL-PES2021-MISC.EDITOR) for Football Life.
 
-## Features (v0.0.19)
+Since **0.1.0** this repository also holds:
+- **PES 6 Stealer** (`pes6stealer/`, formerly [PES-6-Stealer](https://github.com/javierchileno33/PES-6-Stealer) 0.0.14) → **Stealer** tab.
+- **PES 6 Daily Updater** (`daily-updater/`, Rust, formerly [pes6-daily-updater](https://github.com/PES-GANG/pes6-daily-updater) 0.12.0) → **Daily Updater** tab; the release `.exe` carries the engine inside.
+
+## Tabs (v0.1.0)
+
+### Stealer
+Squads, starting XI, shirt numbers, abilities, emblems and kits into your `KONAMI-WIN32PES6OPT` and Kitserver `GDB` from:
+- **SP Football Life 2027/2026** (game `.cpk`, FL Mod Studio tables, FL `EDIT00000000` with its key),
+- **eFootball PES 2021** (Steam `.cpk`, Sider livecpk, `EDIT00000000`),
+- a **WEPES** folder (`.ted` + `.png`, no key),
+- **new in 0.1.0:** an **FL Mod Studio World Pack / GigaPack `.zip`**, read in place (squads, emblems and Sider kits; nothing to unpack).
+
+One team (**Steal squad**, **Steal kits**, `.pes6team` export for PES Editor AIo) or **a whole league**: **Export whole league...** (kits + `.pes6team`) and, **new in 0.1.0**, **Steal whole league...**: every team goes straight into the option file — to the PES 6 club with its name, or to the clubs you choose (*Fill the rest from* = replace a PES 6 league slot by slot) — with club names and kits. Players already in your file keep their face/hair/boots. Details: [`docs/stealer/`](docs/stealer/README-stealer.md).
+
+### Daily Updater
+Runs the PES 6 Daily Updater engine (`PES6DailyEdit.exe`): real squads, transfers, numbers, captains, formations and starting XIs from FotMob / Transfermarkt / Flashscore / AI import, with checksums verified and an automatic backup. From the tab: **Inspect**, **Preview (dry run)**, **Update option file** (clubs filter, last match / usual formation, ids 4784–4999 for ml5000) with live output, or **Open the full Daily Updater window** (club links, AI import, lineup preview). Details: [`daily-updater/README.md`](daily-updater/README.md).
+
+## Kits tab
 
 ### Kits Tab — 3D Studio, Blender Sync & Kit Transformer
 - **3D Kit Viewport (`Shirt` / `Shorts` / `Socks` / `Full Kit`)**: Interactive PySide6 OpenGL preview with PNG logo drag/resize/rotate, sleeve length selector (`short` / `tight` / `long`), and live back name/number preview.
@@ -27,13 +45,26 @@
 ## Run from source
 ```powershell
 pip install -r requirements.txt
+cd daily-updater; cargo build --release -p pes6-app; cd ..   # Daily Updater engine (Rust)
 python run_otpe.py
 ```
+The Daily Updater tab finds the engine in `daily-updater/target/release/`, next to the `.exe`, inside the one-file `.exe`, or at `PES6_DAILY_EXE`. The Stealer alone still runs with `python -m pes6stealer` and the Daily Updater alone with `PES6DailyEdit.exe`.
 
 ## Automated tests
 ```powershell
-python tests/selftest.py
+python tests/selftest.py                 # OTPE + the Stealer / Daily Updater tabs
+python tests/selftest_stealer_league.py  # World Pack .zip source + whole-league steal
+python tools/selftest_stealer.py         # Stealer (option file, FL tables, kits, WEPES...)
+cd daily-updater; cargo test -p pes6-save
 ```
+
+## Releases
+Every push to `main` runs `.github/workflows/release.yml` on Windows: tests, builds `PES6DailyEdit.exe` and `PES6.OTPE.<VERSION>.exe` (with the engine inside) and publishes both. Pull requests run `.github/workflows/test.yml`.
+
+## Credits and licences
+- **Stealer** (`pes6stealer/`, `tools/`, `docs/stealer/`): **GPL v3** ([`LICENSE-GPL-3.0.txt`](LICENSE-GPL-3.0.txt)). Python port of PES Editor 6.1.1 (Compulsion) / PES Editor AIo; FL layouts from FL Mod Studio; kit layout from kitserver 6 (Juce and Robbie); PES Master's mapping is downloaded by each user and never redistributed; pesXdecrypter / 4ccEditor (the 4chan Cup). The World Pack `.zip` reader and the whole-league steal are ported from EZ MISC. EDITOR.
+- **Daily Updater** (`daily-updater/`): **MIT**, based on [FL Daily Edit](https://github.com/gvoze32/fldailyedit) by **gvoze32**; see [`daily-updater/LICENSE`](daily-updater/LICENSE) and [`THIRD_PARTY_NOTICES.md`](daily-updater/THIRD_PARTY_NOTICES.md). Thanks to Compulsion and PeterC10 for the `KONAMI-WIN32PES6OPT` format.
+- Because the program now ships GPL v3 code, the combined `.exe` is distributed under GPL v3.
 
 ## Support
 If this tool helps your PES 6 modding workflow:

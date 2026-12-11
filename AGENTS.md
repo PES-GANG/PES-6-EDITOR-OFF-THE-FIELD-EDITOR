@@ -34,3 +34,15 @@ Run the automated test suite after any change:
 ```powershell
 python tests/selftest.py
 ```
+
+## Repository layout since 0.1.0 (OTPE + Stealer + Daily Updater)
+| Path | What | Licence |
+|---|---|---|
+| `pes6otpe/` | OTPE window and Kits tab; `stealer_tab.py` and `daily_tab.py` host the other two tools | — |
+| `pes6stealer/` | PES 6 Stealer (Python). Its own rules: [`docs/stealer/AGENTS-stealer.md`](docs/stealer/AGENTS-stealer.md) (option file writes byte-compatible with PES Editor, never write before Save, `map.txt` lines commented out never deleted) | GPL v3 |
+| `daily-updater/` | PES 6 Daily Updater (Rust workspace, `cargo build --release -p pes6-app` → `PES6DailyEdit.exe`) | MIT |
+| `tools/` | Stealer tools (`selftest_stealer.py`, `probe.py`, `shot*.py`) | GPL v3 |
+
+- Versions: OTPE = `VERSION` (+ `pes6otpe/__init__.py`), Stealer = `pes6stealer/__init__.py`, engine = `daily-updater/Cargo.toml` `[workspace.package]`. Bump the one you change.
+- Tests to run: `python tests/selftest.py`, `python tests/selftest_stealer_league.py`, `python tools/selftest_stealer.py` (Windows: one of its Sider checks uses `\` paths and fails on Linux), `cargo test -p pes6-save` in `daily-updater/`.
+- Knowledge base for everything PES 6: [PES-GANG/Conocimiento-PES6](https://github.com/PES-GANG/Conocimiento-PES6). Upload what you learn there.
