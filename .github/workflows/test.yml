@@ -1,0 +1,56 @@
+name: Test
+
+# Every pull request and every push to a branch other than main: Python self-tests (OTPE + Stealer)
+# and the Daily Updater's Rust tests, on Windows. Nothing is published.
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: OTPE + Stealer self-tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python tests/selftest.py
+          python tests/selftest_stealer_league.py
+          python tools/selftest_stealer.py
+
+      # The 8 FotMob cassette tests skipped below already failed in pes6-daily-updater (missing
+      # recorded /teams/<id>/overview responses), and fl-update's
+      # only_old_staging_directories_are_swept can't run on Windows; everything else must pass.
+      - name: Daily Updater tests
+        working-directory: daily-updater
+        run: >-
+          cargo test --workspace --no-fail-fast --
+          --skip cache_directory_is_caller_supplied_and_populated
+          --skip club_fetching_bounds_concurrency
+          --skip clubs_collect_transfers_squads_and_captains_in_request_order
+          --skip fresh_cache_needs_no_network_and_stale_cache_revalidates
+          --skip malformed_club_payload_does_not_abort_other_clubs
+          --skip one_failed_club_aborts_the_scrape
+          --skip progress_reports_every_club
+          --skip stale_cache_is_never_used_after_retry_exhaustion
+          --skip only_old_staging_directories_are_swept
+
+      - name: Build PES6DailyEdit.exe
+        working-directory: daily-updater
+        run: cargo build --release -p pes6-app

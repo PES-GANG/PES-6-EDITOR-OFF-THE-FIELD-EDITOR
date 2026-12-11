@@ -295,6 +295,10 @@ def test_blender_addon_packaged():
         "release.yml must pass --add-data for the Blender script or the .exe "
         "shows 'Blender script not found'"
     )
+    assert "daily-updater/target/release/PES6DailyEdit.exe;." in wf, (
+        "release.yml must bundle the Daily Updater engine (--add-binary) or the Daily Updater tab "
+        "says 'PES6DailyEdit.exe not found'"
+    )
     print("OK: Blender Kit Studio script is bundled and staged")
 
 
@@ -305,7 +309,8 @@ def test_gui_smoke():
 
     app = QApplication.instance() or QApplication([])
     win = MainWindow()
-    assert win.tabs.count() == 4
+    assert win.tabs.count() == 6
+    assert [win.tabs.tabText(i) for i in range(3)] == ["Kits", "Stealer", "Daily Updater"]
     kt = win.kits_tab
     assert len(kt.slots) == 4
 
@@ -382,6 +387,53 @@ def test_gui_smoke():
     print("OK: PySide6 GUI + 3D Kit Studio smoke test")
 
 
+def test_merged_tabs():
+    """0.1.0: Stealer and Daily Updater tabs (OTPE + PES 6 Stealer + PES 6 Daily Updater in one program)."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import tempfile
+
+    from PySide6.QtWidgets import QApplication
+
+    from pes6otpe import daily_tab
+    from pes6otpe.gui import MainWindow
+
+    # Daily Updater command line = the engine's own flags
+    args = daily_tab.build_run_args("C:/x/KONAMI-WIN32PES6OPT", " Colo-Colo,Palestino ", True, True, False, True, True)
+    assert args == ["run", "--save", "C:/x/KONAMI-WIN32PES6OPT", "--preview", "--no-create",
+                    "--clubs", "Colo-Colo,Palestino", "--last-match", "--use-ids-4784"], args
+    assert daily_tab.build_run_args("", "", False, False, False, False, False) == ["run"]
+    # the engine is found through PES6_DAILY_EXE (and in daily-updater/target/... from source)
+    with tempfile.TemporaryDirectory() as d:
+        fake = os.path.join(d, daily_tab.EXE_NAME)
+        open(fake, "wb").close()
+        old = os.environ.get("PES6_DAILY_EXE")
+        os.environ["PES6_DAILY_EXE"] = fake
+        try:
+            assert daily_tab.find_daily_exe() == fake
+        finally:
+            if old is None:
+                os.environ.pop("PES6_DAILY_EXE")
+            else:
+                os.environ["PES6_DAILY_EXE"] = old
+    assert any(p.replace("\\", "/").endswith("daily-updater/target/release/" + daily_tab.EXE_NAME)
+               for p in daily_tab.candidate_paths())
+
+    app = QApplication.instance() or QApplication([])
+    win = MainWindow()
+    st = win.stealer_tab
+    assert st.stealer is None, "the Stealer is only built when a source is chosen"
+    st.open_source("worldzip")
+    assert st.stealer is not None and st.stealer.source == "worldzip"
+    assert st.stealer.game_label.text() == "World Pack .zip:"
+    assert st.stealer.steal_league_btn.text() == "Steal whole league..."
+    assert not st.stealer.steal_league_btn.isEnabled(), "needs an option file and a league"
+    st.open_source("wepes")
+    assert st.stealer.source == "wepes"
+    assert st.confirm_close()
+    win.close()
+    print("OK: Stealer + Daily Updater tabs")
+
+
 if __name__ == "__main__":
     test_core_and_designer()
     test_back_name_number_layout()
@@ -389,4 +441,5 @@ if __name__ == "__main__":
     test_kit_transformer_roundtrip()
     test_blender_addon_packaged()
     test_gui_smoke()
+    test_merged_tabs()
     print("ALL TESTS PASSED")

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QTabWidget,
     QVBoxLayout,
@@ -19,7 +20,9 @@ from PySide6.QtWidgets import (
 )
 
 from . import APP_NAME, APP_SUBTITLE, KOFI_URL, __version__
+from .daily_tab import DailyUpdaterTab
 from .kits_tab import KitsTab
+from .stealer_tab import StealerTab
 
 
 DARK_QSS = """
@@ -143,10 +146,14 @@ class MainWindow(QMainWindow):
         header.addWidget(btn_donate)
         main_lay.addLayout(header)
 
-        # Tabs: Kits, Faces, Menus / Music (TBD), Other (TBD)
+        # Tabs: Kits, Stealer, Daily Updater, Faces, Menus / Music (TBD), Other (TBD)
         self.tabs = QTabWidget()
         self.kits_tab = KitsTab()
         self.tabs.addTab(self.kits_tab, "Kits")
+        self.stealer_tab = StealerTab()
+        self.tabs.addTab(self.stealer_tab, "Stealer")
+        self.daily_tab = DailyUpdaterTab()
+        self.tabs.addTab(self.daily_tab, "Daily Updater")
         self.tabs.addTab(
             _placeholder_tab(
                 "Quick Faces",
@@ -173,6 +180,18 @@ class MainWindow(QMainWindow):
             "Other (TBD)",
         )
         main_lay.addWidget(self.tabs, 1)
+
+    def closeEvent(self, ev):
+        if not self.stealer_tab.confirm_close():
+            ev.ignore()
+            return
+        if self.daily_tab.is_busy() and QMessageBox.question(
+            self, APP_NAME, "The Daily Updater is still running. Stop it and close?",
+        ) != QMessageBox.StandardButton.Yes:
+            ev.ignore()
+            return
+        self.daily_tab.stop()
+        ev.accept()
 
 
 def main() -> int:

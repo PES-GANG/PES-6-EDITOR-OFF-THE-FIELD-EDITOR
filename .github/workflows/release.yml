@@ -1,5 +1,9 @@
 name: Release
 
+# One program: PES 6 OTPE (Kits) + PES 6 Stealer + PES 6 Daily Updater.
+# Every push to main (or a v* tag, or "Run workflow") tests everything, builds the Daily Updater
+# engine (Rust, daily-updater/) and the OTPE .exe with the engine inside, and publishes both
+# under the version in VERSION.
 on:
   push:
     branches: [main]
@@ -21,15 +25,29 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+          pip install -r requirements.txt "pyinstaller==6.*"
 
-      - name: Run automated tests
+      - name: Run automated tests (OTPE + Stealer)
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python tests/selftest.py
+        run: |
+          python tests/selftest.py
+          python tests/selftest_stealer_league.py
+          python tools/selftest_stealer.py
+
+      - name: Daily Updater tests (Option File engine)
+        working-directory: daily-updater
+        run: cargo test -p pes6-save
+
+      - name: Build PES6DailyEdit.exe
+        working-directory: daily-updater
+        run: cargo build --release -p pes6-app
 
       - name: Read version
         id: ver
@@ -38,16 +56,22 @@ jobs:
           $v = (Get-Content VERSION -Raw).Trim()
           echo "version=$v" >> $env:GITHUB_OUTPUT
 
-      - name: Build Windows executable
+      - name: Build Windows executable (engine inside)
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          python -m PyInstaller --noconfirm --onefile --windowed --name "PES6.OTPE.$v" --add-data "pes6otpe/blender_kit_studio_addon.py;pes6otpe" run_otpe.py
+          python -m PyInstaller --noconfirm --onefile --windowed --name "PES6.OTPE.$v" `
+            --add-data "pes6otpe/blender_kit_studio_addon.py;pes6otpe" `
+            --add-data "pes6stealer/icon.png;pes6stealer" `
+            --add-binary "daily-updater/target/release/PES6DailyEdit.exe;." `
+            run_otpe.py
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
           name: PES 6 OTPE v${{ steps.ver.outputs.version }}
-          files: dist/PES6.OTPE.${{ steps.ver.outputs.version }}.exe
+          files: |
+            dist/PES6.OTPE.${{ steps.ver.outputs.version }}.exe
+            daily-updater/target/release/PES6DailyEdit.exe
           generate_release_notes: true
