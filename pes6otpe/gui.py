@@ -1,16 +1,23 @@
-"""Main window for PES 6: OTPE (Off The Pitch Editor)."""
+"""Main window for PES 6: MISC. EDITOR (formerly PES 6: OTPE).
+
+Note: Kits Studio has moved to its dedicated app: PES 6 EZ KITMAKER
+(https://github.com/PES-GANG/PES-6-EZ-KITMAKER).
+"""
 
 from __future__ import annotations
 
+import os
 import sys
 import webbrowser
+from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -19,11 +26,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import APP_NAME, APP_SUBTITLE, KOFI_URL, __version__
-from .daily_tab import DailyUpdaterTab
-from .kits_tab import KitsTab
-from .stealer_tab import StealerTab
+from pes6stealer.gdb import auto_gdb
 
+from . import APP_NAME, APP_SUBTITLE, KOFI_URL, __version__
+from .adboards_tab import AdboardsTab
+from .callnames_tab import CallnamesTab
+from .chants_tab import ChantsTab
+from .daily_tab import DailyUpdaterTab
+from .stealer_tab import StealerTab
 
 DARK_QSS = """
 QMainWindow, QWidget {
@@ -87,41 +97,46 @@ QLineEdit, QSpinBox, QComboBox {
 """
 
 
-def _placeholder_tab(title: str, badge: str, description: str) -> QWidget:
-    w = QWidget()
-    lay = QVBoxLayout(w)
-    lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    lay.setSpacing(10)
+def _detect_pes6() -> tuple[str, str]:
+    """Quick auto-detection of a PES 6 install (with Kitserver/GDB) and Option File."""
+    game = ""
+    if os.name == "nt":
+        for drive in "DEFGHIJC":
+            root = Path(f"{drive}:/")
+            if not root.exists():
+                continue
+            try:
+                for p in root.iterdir():
+                    if p.is_dir() and auto_gdb(str(p)):
+                        if any((p / exe).is_file() for exe in ("PES6.exe", "pes6.exe")):
+                            game = str(p)
+                            break
+            except OSError:
+                continue
+            if game:
+                break
 
-    lbl_badge = QLabel(badge)
-    lbl_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    lbl_badge.setStyleSheet(
-        "QLabel { background: #1e293b; color: #60a5fa; border: 1px solid #334155; "
-        "border-radius: 12px; padding: 4px 14px; font-weight: bold; font-size: 13px; }"
-    )
-    lbl_badge.setFixedWidth(180)
-
-    lbl_title = QLabel(title)
-    lbl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    lbl_title.setStyleSheet("font-size: 22px; font-weight: bold; color: #f1f5f9;")
-
-    lbl_desc = QLabel(description)
-    lbl_desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    lbl_desc.setWordWrap(True)
-    lbl_desc.setMaximumWidth(520)
-    lbl_desc.setStyleSheet("font-size: 13px; color: #94a3b8;")
-
-    lay.addWidget(lbl_badge, alignment=Qt.AlignmentFlag.AlignCenter)
-    lay.addWidget(lbl_title)
-    lay.addWidget(lbl_desc)
-    return w
+    of_path = ""
+    docs = Path.home() / "Documents" / "KONAMI"
+    if docs.is_dir():
+        candidates: list[Path] = []
+        for r, _, files in os.walk(docs):
+            for fn in files:
+                if fn.upper() == "KONAMI-WIN32PES6OPT":
+                    p = Path(r) / fn
+                    if p.stat().st_size >= 1191936:
+                        candidates.append(p)
+        if candidates:
+            candidates.sort(key=lambda x: x.stat().st_mtime, reverse=True)
+            of_path = str(candidates[0])
+    return game, of_path
 
 
 class MainWindow(QMainWindow):
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.setWindowTitle(f"{APP_NAME} — {APP_SUBTITLE} (v{__version__})")
-        self.resize(1220, 780)
+        self.resize(1260, 800)
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -131,7 +146,9 @@ class MainWindow(QMainWindow):
 
         # Header bar
         header = QHBoxLayout()
-        lbl_app = QLabel(f"{APP_NAME}  <span style='color:#94a3b8; font-weight:normal;'>— {APP_SUBTITLE} v{__version__}</span>")
+        lbl_app = QLabel(
+            f"{APP_NAME}  <span style='color:#94a3b8; font-weight:normal;'>— {APP_SUBTITLE} v{__version__}</span>"
+        )
         lbl_app.setStyleSheet("font-size: 16px; font-weight: bold;")
         header.addWidget(lbl_app)
         header.addStretch(1)
@@ -146,40 +163,74 @@ class MainWindow(QMainWindow):
         header.addWidget(btn_donate)
         main_lay.addLayout(header)
 
-        # Tabs: Kits, Stealer, Daily Updater, Faces, Menus / Music (TBD), Other (TBD)
+        # Shared PES 6 context bar (feeds Callnames, Chants & Adboards)
+        ctx = QHBoxLayout()
+        ctx.addWidget(QLabel("PES 6 folder:"))
+        self.ed_game = QLineEdit()
+        self.ed_game.setPlaceholderText("Folder containing PES6.exe and Kitserver\\GDB")
+        ctx.addWidget(self.ed_game, 2)
+        b_game = QPushButton("Browse...")
+        b_game.clicked.connect(self._browse_game)
+        ctx.addWidget(b_game)
+
+        ctx.addWidget(QLabel("Option File:"))
+        self.ed_of = QLineEdit()
+        self.ed_of.setPlaceholderText("KONAMI-WIN32PES6OPT")
+        ctx.addWidget(self.ed_of, 2)
+        b_of = QPushButton("Browse...")
+        b_of.clicked.connect(self._browse_of)
+        ctx.addWidget(b_of)
+
+        b_det = QPushButton("Detect")
+        b_det.clicked.connect(self._auto_detect)
+        ctx.addWidget(b_det)
+
+        b_load = QPushButton("Load")
+        b_load.setStyleSheet("QPushButton{background:#2563eb;color:white;font-weight:bold;padding:5px 14px}")
+        b_load.clicked.connect(self._apply_context)
+        ctx.addWidget(b_load)
+        main_lay.addLayout(ctx)
+
+        # Tabs: Stealer, Daily Updater, Callnames, Chants, Adboards
         self.tabs = QTabWidget()
-        self.kits_tab = KitsTab()
-        self.tabs.addTab(self.kits_tab, "Kits")
         self.stealer_tab = StealerTab()
         self.tabs.addTab(self.stealer_tab, "Stealer")
         self.daily_tab = DailyUpdaterTab()
         self.tabs.addTab(self.daily_tab, "Daily Updater")
-        self.tabs.addTab(
-            _placeholder_tab(
-                "Quick Faces",
-                "NEXT PHASE",
-                "Rapid PES 6 face & hair texture/model workflow (bin + HD png for Kitserver fserv). "
-                "This module will be built right after Quick Kits.",
-            ),
-            "Faces",
-        )
-        self.tabs.addTab(
-            _placeholder_tab(
-                "Menus / Music",
-                "TBD",
-                "TBD — Future tools for PES 6 menu textures (via afs2fs) and music/chants (ADX).",
-            ),
-            "Menus / Music (TBD)",
-        )
-        self.tabs.addTab(
-            _placeholder_tab(
-                "Other",
-                "TBD",
-                "TBD — Future off-the-pitch utilities for PES 6.",
-            ),
-            "Other (TBD)",
-        )
+        self.callnames_tab = CallnamesTab()
+        self.tabs.addTab(self.callnames_tab, "Callnames")
+        self.chants_tab = ChantsTab()
+        self.tabs.addTab(self.chants_tab, "Chants")
+        self.adboards_tab = AdboardsTab()
+        self.tabs.addTab(self.adboards_tab, "Adboards")
         main_lay.addWidget(self.tabs, 1)
+
+    def _browse_game(self):
+        d = QFileDialog.getExistingDirectory(self, "Select PES 6 folder", self.ed_game.text() or "")
+        if d:
+            self.ed_game.setText(d)
+
+    def _browse_of(self):
+        f, _ = QFileDialog.getOpenFileName(
+            self, "Select KONAMI-WIN32PES6OPT", self.ed_of.text() or "", "Option File (KONAMI-WIN32PES6OPT);;All files (*)"
+        )
+        if f:
+            self.ed_of.setText(f)
+
+    def _auto_detect(self):
+        game, of_path = _detect_pes6()
+        if game:
+            self.ed_game.setText(game)
+        if of_path:
+            self.ed_of.setText(of_path)
+        self._apply_context()
+
+    def _apply_context(self):
+        game = self.ed_game.text().strip()
+        of_path = self.ed_of.text().strip()
+        self.callnames_tab.set_context(game, of_path)
+        self.chants_tab.set_context(game, of_path)
+        self.adboards_tab.set_context(game, of_path)
 
     def closeEvent(self, ev):
         if not self.stealer_tab.confirm_close():

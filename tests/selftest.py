@@ -309,9 +309,11 @@ def test_gui_smoke():
 
     app = QApplication.instance() or QApplication([])
     win = MainWindow()
-    assert win.tabs.count() == 6
-    assert [win.tabs.tabText(i) for i in range(3)] == ["Kits", "Stealer", "Daily Updater"]
-    kt = win.kits_tab
+    assert "MISC. EDITOR" in win.windowTitle()
+    assert win.tabs.count() == 5
+    assert [win.tabs.tabText(i) for i in range(5)] == ["Stealer", "Daily Updater", "Callnames", "Chants", "Adboards"]
+    from pes6otpe.kits_tab import KitsTab
+    kt = KitsTab()
     assert len(kt.slots) == 4
 
     # Add extra player kit (pc) and goalkeeper kit (gc)
@@ -383,8 +385,44 @@ def test_gui_smoke():
     assert not kt.lbl_mini.pixmap().isNull()
     assert not kt.lbl_uv.pixmap().isNull()
 
+    kt.close()
     win.close()
-    print("OK: PySide6 GUI + 3D Kit Studio smoke test")
+    print("OK: PySide6 GUI + MISC EDITOR tabs smoke test")
+
+
+def test_misc_tabs_and_adx():
+    """0.2.0: ADX decoder, afs2fs safe write, Callnames, Chants (PES6.exe 0x7AEE20) and Adboards."""
+    import struct
+    from pes6otpe import adx, chants_tab, adboards_tab
+
+    # 1. Pure-Python ADX type-3 decoder on SILENT_ADX_72
+    wav = adx.decode_adx_to_wav_bytes(adx.SILENT_ADX_72)
+    assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE"
+    assert adx.is_silent_adx(adx.SILENT_ADX_72)
+
+    # 2. afs2fs override + backup (never touches .afs) + Chants table read/write + Adboards discovery
+    with tempfile.TemporaryDirectory(prefix="pes6misc_") as td:
+        game = Path(td) / "PES6"
+        (game / "Kitserver" / "GDB" / "stadiums" / "Chile" / "Monumental" / "adboards").mkdir(parents=True)
+        (game / "Kitserver" / "GDB" / "stadiums" / "Chile" / "Monumental" / "adboards" / "adboards.png").write_bytes(b"PNG")
+        out = adx.write_afs2fs_adx(str(game), "s_sound.afs", 8200, adx.SILENT_ADX_72)
+        assert out.is_file() and out.name == "unknow_08200.adx"
+        raw, src = adx.read_sound_entry(str(game), "s_sound.afs", 8200)
+        assert src == "afs2fs" and raw == adx.SILENT_ADX_72
+
+        # Synthetic PES6.exe with chant table at 0x7AEE20
+        exe = game / "PES6.exe"
+        buf = bytearray(chants_tab.CHANT_TABLE_OFFSET + chants_tab.CHANT_TABLE_COUNT * 4 + 16)
+        struct.pack_into("<I", buf, chants_tab.CHANT_TABLE_OFFSET + 64 * 4, (0 << 16) | 1200)
+        exe.write_bytes(buf)
+        tbl = chants_tab.read_chant_table(exe)
+        assert tbl[64] == 1200
+        bak = chants_tab.write_chant_entry(exe, 65, 1200)
+        assert bak.is_file() and chants_tab.read_chant_table(exe)[65] == 1200
+
+        stads = adboards_tab.discover_stadium_adboards(str(game))
+        assert len(stads) == 1 and "Monumental" in stads[0][0]
+    print("OK: ADX decoder + afs2fs + Chants + Adboards")
 
 
 def test_merged_tabs():
@@ -441,5 +479,6 @@ if __name__ == "__main__":
     test_kit_transformer_roundtrip()
     test_blender_addon_packaged()
     test_gui_smoke()
+    test_misc_tabs_and_adx()
     test_merged_tabs()
     print("ALL TESTS PASSED")

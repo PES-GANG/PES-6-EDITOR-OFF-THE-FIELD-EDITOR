@@ -1,9 +1,7 @@
 name: Release
 
-# One program: PES 6 OTPE (Kits) + PES 6 Stealer + PES 6 Daily Updater.
-# Every push to main (or a v* tag, or "Run workflow") tests everything, builds the Daily Updater
-# engine (Rust, daily-updater/) and the OTPE .exe with the engine inside, and publishes both
-# under the version in VERSION.
+# One program: PES 6: MISC. EDITOR (Stealer + Daily Updater + Callnames + Chants + Adboards).
+# Formerly PES 6: OTPE. Kits Studio has moved to PES-GANG/PES-6-EZ-KITMAKER.
 on:
   push:
     branches: [main]
@@ -33,7 +31,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt "pyinstaller==6.*"
 
-      - name: Run automated tests (OTPE + Stealer)
+      - name: Run automated tests (MISC EDITOR + Stealer)
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
@@ -60,18 +58,18 @@ jobs:
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          python -m PyInstaller --noconfirm --onefile --windowed --name "PES6.OTPE.$v" `
+          python -m PyInstaller --noconfirm --onefile --windowed --name "PES6.MISC.EDITOR.$v" `
             --add-data "pes6otpe/blender_kit_studio_addon.py;pes6otpe" `
             --add-data "pes6stealer/icon.png;pes6stealer" `
             --add-binary "daily-updater/target/release/PES6DailyEdit.exe;." `
-            run_otpe.py
+            run_misc_editor.py
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
-          name: PES 6 OTPE v${{ steps.ver.outputs.version }}
+          name: PES 6 MISC. EDITOR v${{ steps.ver.outputs.version }}
           files: |
-            dist/PES6.OTPE.${{ steps.ver.outputs.version }}.exe
+            dist/PES6.MISC.EDITOR.${{ steps.ver.outputs.version }}.exe
             daily-updater/target/release/PES6DailyEdit.exe
           generate_release_notes: true

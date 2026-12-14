@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+- **Renamed to PES 6: MISC. EDITOR** (formerly PES 6: OTPE), aligned with `FL-PES2021-MISC.EDITOR`. Release executable is now `PES6.MISC.EDITOR.<version>.exe` (plus `PES6DailyEdit.exe`).
+- **Moved Kits tab** to its dedicated repository **[PES-6-EZ-KITMAKER](https://github.com/PES-GANG/PES-6-EZ-KITMAKER)**.
+- **Shared PES 6 context bar** at the top of the main window (`PES 6 folder`, `KONAMI-WIN32PES6OPT`, `Detect`, `Load`).
+- **New Callnames tab**: read/assign/clear player callname IDs (`KONAMI-WIN32PES6OPT` offset 48), play CRI ADX audio with a pure-Python ADX type-3 decoder, and import custom `.adx` files via Kitserver `afs2fs` (never touches `.afs`).
+- **New Chants tab**: read `PES6.exe` chant table (`0x7AEE20`), preview 5 ADX slots per team, import/mute via `afs2fs`, and copy chant assignments with automatic backups.
+- **New Adboards tab**: browse, preview, export, replace and copy PES 6 stadium adboards under `Kitserver/GDB/stadiums/`.
+
 ## 0.1.0 (2026-12-11)
 - **OTPE + PES 6 Stealer + PES 6 Daily Updater in one program**, like EZ MISC. EDITOR (Stealer + Daily Updater) for Football Life:
   - New **Stealer** tab: the whole PES 6 Stealer (0.0.14 → 0.0.15, code in `pes6stealer/`). It is built when you pick the source, so opening OTPE stays fast. Closing OTPE asks to save stolen squads that were not saved.
