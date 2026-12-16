@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+- **Callnames tab like EZ MISC. EDITOR**: pick the commentary language (only the `?_sound.afs` files the patch has) and a team (type to search). Every player shows his role, shirt number, callname, the name the commentator says and whether there is audio (**red = no audio**: no callname, or an empty 72-byte entry like the 2,700 of The Den). *Only players without audio* filters them.
+  - On the right, type a name or id to search every callname with audio, **▶ Play** it and **Assign** it (or double-click / Enter). Names come from the game's Edit Mode list (`0_text.afs` #485-#492, read when possible; the block that best matches the patch is used) and from the players of the option file who use each callname.
+  - Selecting a player without audio suggests a callname with his shirt name or surname. **Auto-match team / league** gives every player without audio the callname of his surname when one exists (league = the club league of PES6.exe's Team-Position table).
+  - *No callname* (0xCDCD) and *Import ADX...* (afs2fs) stay. Changes are written with Save All.
+- **Fixed:** the Callnames tab listed the wrong players for most teams (it read squad number = team number; clubs are squads 73+).
+
 ## 0.3.0
 - **Same layout and flow as EZ MISC. EDITOR** (FL-PES2021-MISC.EDITOR):
   - Top bar in two rows: *Game folder (PES 6)* with Browse game / Load / Detect, and *Option File* with Open / **Save All**. Status line at the bottom ("Loaded PES 6: 204 teams, Kitserver GDB found, PES6.exe"). Ko-fi button in the menu bar corner. Default Windows look (the dark theme is gone, like EZ MISC. EDITOR).
