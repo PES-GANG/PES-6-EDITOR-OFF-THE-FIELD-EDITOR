@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.0
+- **Stealer tab like EZ MISC. EDITOR**: one row at the top, *Steal from* [GigaPack / World Pack .zip, WEPES Option File, SP Football Life 2027 folder, eFootball PES 2021 folder] + path + **Browse & Load...**, instead of the page with four source buttons and the Stealer's own game row and *Switch game*. Below, the same three columns as EZ MISC. EDITOR: *Source team* (league, type to search, **STEAL WHOLE LEAGUE...** under the list), *Squad*, and *Target PES 6 team*, with a big red **STEAL SQUAD** button. The FL tables / FL EDIT / key row stays for Football Life and PES 2021 sources. The engine (`pes6stealer`) is unchanged.
+
+## 0.6.0
+- **Adboards tab like EZ MISC. EDITOR**, on Kitserver's Stadium Server (checked in the kitserver6 source and manual). PES 6 shows the adboards of the stadium where the match is played, and Stadium Server can give every team a **home stadium** (`GDB\stadiums\map.txt`, used in "home team" mode): that is PES 6's "adboards per club", like EZ MISC. EDITOR's *Clubs — home team*.
+  - Left: teams with their home stadium, *League* selector (All, National teams, club leagues of PES6.exe), filter and *Only teams with a home stadium*. **Blue = changed**, red = the folder in map.txt does not exist.
+  - Right: GDB stadiums with filter, `preview.png`, `info.txt` (built, capacity, city) and the size of their adboards. **Assign** (or double-click / Enter) sets the home stadium; *Use game's stadium* removes it; *Restore original* undoes it.
+  - **Save adboards** or **Save All** write `map.txt`: old lines are commented out, never deleted, with a `map.txt.bak-<date>`.
+  - Export / Replace / Copy the adboard textures of a stadium (`adboards_tex\default.bin`), written at once with a backup.
+- **Fixed:** the Adboards tab looked for `adboards` folders, but Stadium Server keeps a stadium's adboards in `adboards_tex\default.bin`, so real patches showed no stadium.
+
+## 0.5.0
+- **Chants tab like EZ MISC. EDITOR**: *League* selector (All teams, National teams and the club leagues of PES6.exe), filter by typing a team or id, and *Only teams without chants*. The team table shows which 5 sound entries each team uses and how many have audio: **red = no own chants** (the generic crowd that many teams share, e.g. The Den's `0_sound` #480-#500), **blue = changed, not saved yet**.
+  - *Songs of the selected team* with **▶ Play**, **Import ADX...** and **Mute song** (Kitserver afs2fs, written at once; it warns when the songs are shared with other teams).
+  - On the right, type a team or id to find teams with their own chants, **▶ Play** the first song and **Give** them (or double-click) to the selected team. **Remove chants** puts the generic crowd back; **Restore original** puts back what PES6.exe had before it was first edited (oldest `PES6.exe.bak-<date>`).
+  - **Save chants** or **Save All** writes PES6.exe once, with a backup. Audio is checked from the AFS tables, so the list loads without reading every song.
+
+## 0.4.0
+- **Callnames tab like EZ MISC. EDITOR**: pick the commentary language (only the `?_sound.afs` files the patch has) and a team (type to search). Every player shows his role, shirt number, callname, the name the commentator says and whether there is audio (**red = no audio**: no callname, or an empty 72-byte entry like the 2,700 of The Den). *Only players without audio* filters them.
+  - On the right, type a name or id to search every callname with audio, **▶ Play** it and **Assign** it (or double-click / Enter). Names come from the game's Edit Mode list (`0_text.afs` #485-#492, read when possible; the block that best matches the patch is used) and from the players of the option file who use each callname.
+  - Selecting a player without audio suggests a callname with his shirt name or surname. **Auto-match team / league** gives every player without audio the callname of his surname when one exists (league = the club league of PES6.exe's Team-Position table).
+  - *No callname* (0xCDCD) and *Import ADX...* (afs2fs) stay. Changes are written with Save All.
+- **Fixed:** the Callnames tab listed the wrong players for most teams (it read squad number = team number; clubs are squads 73+).
+
 ## 0.3.0
 - **Same layout and flow as EZ MISC. EDITOR** (FL-PES2021-MISC.EDITOR):
   - Top bar in two rows: *Game folder (PES 6)* with Browse game / Load / Detect, and *Option File* with Open / **Save All**. Status line at the bottom ("Loaded PES 6: 204 teams, Kitserver GDB found, PES6.exe"). Ko-fi button in the menu bar corner. Default Windows look (the dark theme is gone, like EZ MISC. EDITOR).
