@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+- **Chants tab like EZ MISC. EDITOR**: *League* selector (All teams, National teams and the club leagues of PES6.exe), filter by typing a team or id, and *Only teams without chants*. The team table shows which 5 sound entries each team uses and how many have audio: **red = no own chants** (the generic crowd that many teams share, e.g. The Den's `0_sound` #480-#500), **blue = changed, not saved yet**.
+  - *Songs of the selected team* with **▶ Play**, **Import ADX...** and **Mute song** (Kitserver afs2fs, written at once; it warns when the songs are shared with other teams).
+  - On the right, type a team or id to find teams with their own chants, **▶ Play** the first song and **Give** them (or double-click) to the selected team. **Remove chants** puts the generic crowd back; **Restore original** puts back what PES6.exe had before it was first edited (oldest `PES6.exe.bak-<date>`).
+  - **Save chants** or **Save All** writes PES6.exe once, with a backup. Audio is checked from the AFS tables, so the list loads without reading every song.
+
 ## 0.4.0
 - **Callnames tab like EZ MISC. EDITOR**: pick the commentary language (only the `?_sound.afs` files the patch has) and a team (type to search). Every player shows his role, shirt number, callname, the name the commentator says and whether there is audio (**red = no audio**: no callname, or an empty 72-byte entry like the 2,700 of The Den). *Only players without audio* filters them.
   - On the right, type a name or id to search every callname with audio, **▶ Play** it and **Assign** it (or double-click / Enter). Names come from the game's Edit Mode list (`0_text.afs` #485-#492, read when possible; the block that best matches the patch is used) and from the players of the option file who use each callname.

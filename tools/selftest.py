@@ -227,6 +227,73 @@ def test_callnames_like_fl():
     print("OK: Callnames like EZ MISC. EDITOR")
 
 
+def test_chants_like_fl():
+    """0.4.0: Chants like EZ MISC. EDITOR: own vs generic chants, league filter, Give / Remove / Restore,
+    Save chants (PES6.exe with backup)."""
+    import struct
+
+    from PySide6.QtWidgets import QApplication
+
+    from pes6misc.chants import chants_tab as ct_mod
+    from pes6misc.core import adx
+    from pes6misc.gui import MainWindow
+
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    with tempfile.TemporaryDirectory(prefix="pes6misc_ch_") as td:
+        _isolated_appdata(td)
+        game, of_path = _fake_install(td)
+        song = adx.SILENT_ADX_72 + bytes(500)
+        sound = [adx.SILENT_ADX_72] * 600
+        for e in range(100, 105):
+            sound[e] = song   # Colo-Colo's own chants: 0_sound #100-#104
+        for e in range(480, 485):
+            sound[e] = song   # generic crowd #480-#484
+        (Path(game) / "dat").mkdir()
+        (Path(game) / "dat" / "0_sound.afs").write_bytes(_afs(sound))
+        exe = Path(game) / "PES6.exe"
+        buf = bytearray(exe.read_bytes())
+        vals = [480] * ct_mod.CHANT_TABLE_COUNT
+        vals[64] = 100
+        struct.pack_into(f"<{ct_mod.CHANT_TABLE_COUNT}I", buf, ct_mod.CHANT_TABLE_OFFSET, *vals)
+        exe.write_bytes(bytes(buf))
+
+        win = MainWindow(autoload=False)
+        win.game_field.setText(game)
+        win.edit_field.setText(of_path)
+        win.reload_session()
+        t = win.chants_tab
+        assert t.has_own(64) and not t.has_own(65) and t.songs(480) == 5
+        assert t.srows == [64], t.srows
+        t.only_missing.setChecked(True)
+        assert 64 not in t.trows and 65 in t.trows
+        t.only_missing.setChecked(False)
+        t.league.setCurrentIndex(t.league.findData("nt"))
+        assert t.trows == list(range(64))
+        t.league.setCurrentIndex(t.league.findData("all"))
+        # Give Colo-Colo's chants to club 1 (id 65)
+        t.ttable.selectRow(t.trows.index(65))
+        t.stable.selectRow(0)
+        t.give()
+        assert t.pending == {65: 100} and win.any_dirty()
+        assert ct_mod.read_chant_table(exe)[65] == 480, "nothing written before Save"
+        win.save_session()
+        assert ct_mod.read_chant_table(exe)[65] == 100 and not t.dirty
+        assert list(exe.parent.glob("PES6.exe.bak-*"))
+        # Remove -> generic crowd; Restore -> original from the oldest backup
+        t.ttable.selectRow(t.trows.index(64))
+        t.remove()
+        assert t.table[64] == 480 and t.pending == {64: 480}
+        t.restore()
+        assert t.table[64] == 100 and not t.pending
+        t.ttable.selectRow(t.trows.index(65))
+        t.restore()
+        assert t.pending == {65: 480}
+        t.save()
+        assert ct_mod.read_chant_table(exe)[65] == 480
+        win.close()
+    print("OK: Chants like EZ MISC. EDITOR")
+
+
 def test_misc_tabs_and_adx():
     """0.2.0: ADX decoder, afs2fs safe write, Callnames, Chants (PES6.exe 0x7AEE20) and Adboards."""
     import struct
@@ -315,6 +382,7 @@ if __name__ == "__main__":
     test_layout_like_fl()
     test_session_and_save_all()
     test_callnames_like_fl()
+    test_chants_like_fl()
     test_misc_tabs_and_adx()
     test_merged_tabs()
     print("ALL TESTS PASSED")
