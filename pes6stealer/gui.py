@@ -449,6 +449,7 @@ class Stealer(QMainWindow):
         self.tables_label = QLabel("Tables:")
         self.save_label = QLabel()
         b_game, self.b_fl, self.b_save = QPushButton("Browse..."), QPushButton("Browse..."), QPushButton("Browse...")
+        self.b_game = b_game
         self.switch_btn = QPushButton("Switch game...")
         self.switch_btn.setToolTip("Reset source settings and switch between Football Life 2027, eFootball PES 2021 and WEPES.")
         self.key_btn = QPushButton("Key...")
@@ -499,7 +500,7 @@ class Stealer(QMainWindow):
         hh.setStretchLastSection(True)
         hh.setSectionResizeMode(2, QHeaderView.Stretch)
         vs.addWidget(self.table)
-        gr = QGroupBox("To: PES 6 team")
+        gr = self.to_box = QGroupBox("To: PES 6 team")
         vr = QVBoxLayout(gr)
         self.pes_search = QLineEdit()
         self.pes_search.setPlaceholderText("Search a team")
@@ -1456,6 +1457,8 @@ class Stealer(QMainWindow):
         self.act_save.setEnabled(self.of is not None and self.dirty)
         self.act_save_as.setEnabled(self.of is not None)
         self.rename.setEnabled(li is not None and li < O.CLUBS)
+        if getattr(self, "fixed_steal_label", None):
+            return
         self.steal_btn.setText("Steal squad" if li is None or self.of is None
                                else "Steal squad into " + O.team_name(self.of, li, self.gdb))
 
