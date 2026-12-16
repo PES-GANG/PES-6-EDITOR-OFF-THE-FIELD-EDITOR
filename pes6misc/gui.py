@@ -176,7 +176,8 @@ class MainWindow(QMainWindow):
         ) == QMessageBox.StandardButton.Yes
 
     def any_dirty(self) -> bool:
-        return bool(self.session and (self.session.is_dirty or self.stealer_tab.dirty)) or self.chants_tab.dirty
+        return (bool(self.session and (self.session.is_dirty or self.stealer_tab.dirty))
+                or self.chants_tab.dirty or self.adboards_tab.dirty)
 
     def reload_session(self) -> None:
         gdir = self.game_field.text().strip()
@@ -205,9 +206,10 @@ class MainWindow(QMainWindow):
         if not self.session:
             return
         chants = self.chants_tab.dirty
+        adboards = self.adboards_tab.dirty
         if self.stealer_tab.dirty:
             self.session.mark_dirty()
-        if not self.session.is_dirty and not chants:
+        if not self.session.is_dirty and not chants and not adboards:
             self.set_status("No unsaved changes.")
             return
         try:
@@ -215,6 +217,8 @@ class MainWindow(QMainWindow):
             self.stealer_tab.mark_saved()
             if chants and self.chants_tab.save():
                 saved.append(self.session.exe_path.name if self.session.exe_path else "PES6.exe")
+            if adboards and self.adboards_tab.save():
+                saved.append("stadiums map.txt")
             self.set_status(f"Saved {len(saved)} file(s): {', '.join(saved)} (backups in %APPDATA%\\PES6MISC\\backups).")
         except Exception as exc:
             QMessageBox.critical(self, "Save Error", str(exc))
