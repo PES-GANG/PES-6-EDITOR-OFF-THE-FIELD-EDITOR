@@ -2,7 +2,7 @@
 
 import sys
 
-from pes6otpe.gui import main
+from pes6misc.gui import main
 
 if __name__ == "__main__":
     sys.exit(main())

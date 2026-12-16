@@ -1,9 +1,10 @@
 """Daily Updater tab: runs the PES 6 Daily Updater engine (`PES6DailyEdit.exe`, Rust, in
-`daily-updater/`) from OTPE, like the Daily Updater tab of EZ MISC. EDITOR.
+`daily-updater/`) from MISC. EDITOR, like the Daily Updater tab of EZ MISC. EDITOR. It updates
+the option file chosen at the top of the window and reloads it when the engine is done.
 
 The engine keeps its own window (button "Open the full Daily Updater window"); this tab drives its
 command line (`inspect` / `run --preview` / `run`) and shows the output live, so the usual flow
-(choose clubs, preview, update) works without leaving OTPE.
+(choose clubs, preview, update) works without leaving MISC. EDITOR.
 """
 
 from __future__ import annotations
@@ -17,7 +18,6 @@ from PySide6.QtCore import QProcess, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
-    QFileDialog,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -61,14 +61,14 @@ def find_daily_exe() -> Optional[str]:
 
 
 def staged(exe: str) -> str:
-    """The engine inside a one-file .exe lives in `_MEI...`, deleted when OTPE closes: copy it to
-    `%TEMP%\\pes6otpe_daily\\` first (like the Blender script), so a Daily Updater window opened from
-    OTPE keeps working after OTPE exits."""
+    """The engine inside a one-file .exe lives in `_MEI...`, deleted when MISC. EDITOR closes: copy it to
+    `%TEMP%\\pes6misc_daily\\` first (like the Blender script), so a Daily Updater window opened from
+    MISC. EDITOR keeps working after it exits."""
     meipass = getattr(sys, "_MEIPASS", None)
     if not meipass or os.path.dirname(os.path.abspath(exe)) != os.path.abspath(meipass):
         return exe
     import tempfile
-    dst_dir = os.path.join(tempfile.gettempdir(), "pes6otpe_daily")
+    dst_dir = os.path.join(tempfile.gettempdir(), "pes6misc_daily")
     dst = os.path.join(dst_dir, EXE_NAME)
     try:
         if (not os.path.isfile(dst) or os.path.getsize(dst) != os.path.getsize(exe)
@@ -104,9 +104,11 @@ def build_run_args(save: str, clubs: str, preview: bool, no_create: bool, no_sta
 
 
 class DailyUpdaterTab(QWidget):
-    def __init__(self, parent: Optional[QWidget] = None):
-        super().__init__(parent)
+    def __init__(self, main: Optional[QWidget] = None):
+        super().__init__(main)
+        self.main = main
         self.proc: Optional[QProcess] = None
+        self._writes = False
         lay = QVBoxLayout(self)
 
         intro = QLabel(
@@ -118,19 +120,16 @@ class DailyUpdaterTab(QWidget):
         intro.setWordWrap(True)
         lay.addWidget(intro)
 
-        box = QGroupBox("Option file and clubs")
+        box = QGroupBox("Clubs")
         g = QGridLayout(box)
-        self.save_field = QLineEdit()
-        self.save_field.setPlaceholderText("Empty = auto-detect (Documents\\KONAMI\\..., PECH, The Den Patch...)")
-        b_browse = QPushButton("Browse...")
-        b_browse.clicked.connect(self.browse_save)
+        self.save_field = QLineEdit(readOnly=True)
+        self.save_field.setPlaceholderText("Open the option file at the top of the window")
         self.clubs_field = QLineEdit()
         self.clubs_field.setPlaceholderText('Empty = every club. e.g. "Colo-Colo, Real Madrid" or club numbers')
         g.addWidget(QLabel("Option file:"), 0, 0)
         g.addWidget(self.save_field, 0, 1)
-        g.addWidget(b_browse, 0, 2)
         g.addWidget(QLabel("Clubs:"), 1, 0)
-        g.addWidget(self.clubs_field, 1, 1, 1, 2)
+        g.addWidget(self.clubs_field, 1, 1)
         lay.addWidget(box)
 
         opts = QGroupBox("Options")
@@ -186,19 +185,19 @@ class DailyUpdaterTab(QWidget):
             )
         return exe
 
-    def browse_save(self):
-        start = self.save_field.text() or os.path.join(os.path.expanduser("~"), "Documents", "KONAMI")
-        f, _ = QFileDialog.getOpenFileName(self, "PES 6 option file (KONAMI-WIN32PES6OPT)", start)
-        if f:
-            self.save_field.setText(f)
+    def on_session_loaded(self) -> None:
+        s = getattr(self.main, "session", None)
+        self.save_field.setText(s.of_path if s and s.of else "")
 
     def _start(self, args: list[str]):
         exe = self.refresh_exe()
         if not exe:
             QMessageBox.warning(self, "Daily Updater", f"{EXE_NAME} not found (see the note at the bottom).")
+            self._writes = False
             return
         if self.proc is not None:
             QMessageBox.information(self, "Daily Updater", "The updater is still running.")
+            self._writes = False
             return
         self.log.appendPlainText("$ " + " ".join([os.path.basename(exe)] + args))
         self.proc = QProcess(self)
@@ -220,6 +219,11 @@ class DailyUpdaterTab(QWidget):
         self.log.appendPlainText(f"[finished, exit code {code}]\n")
         self.proc = None
         self._set_running(False)
+        if self._writes and code == 0 and self.main is not None:
+            self._writes = False
+            self.log.appendPlainText("[reloading the option file]")
+            self.main.reload_session()
+        self._writes = False
 
     def _set_running(self, on: bool):
         for b in (self.b_inspect, self.b_preview, self.b_update):
@@ -238,11 +242,20 @@ class DailyUpdaterTab(QWidget):
         self._start(["inspect", "--save", save])
 
     def do_run(self, preview: bool):
-        if not preview and QMessageBox.question(
-            self, "Daily Updater",
-            "Update the option file now? PES 6 must be closed. A backup is made first.",
-        ) != QMessageBox.StandardButton.Yes:
+        if not self.save_field.text().strip():
+            QMessageBox.information(self, "Daily Updater", "Open the option file at the top of the window first.")
             return
+        if not preview:
+            if self.main is not None and self.main.any_dirty():
+                QMessageBox.information(self, "Daily Updater",
+                                        "There are unsaved changes in the option file. Press Save All first.")
+                return
+            if QMessageBox.question(
+                self, "Daily Updater",
+                "Update the option file now? PES 6 must be closed. A backup is made first.",
+            ) != QMessageBox.StandardButton.Yes:
+                return
+            self._writes = True
         self._start(build_run_args(
             self.save_field.text(), self.clubs_field.text(), preview,
             self.no_create.isChecked(), self.no_stats.isChecked(),

@@ -1,6 +1,6 @@
 name: Test
 
-# Every pull request and every push to a branch other than main: Python self-tests (OTPE + Stealer)
+# Every pull request and every push to a branch other than main: Python self-tests (MISC. EDITOR + Stealer)
 # and the Daily Updater's Rust tests, on Windows. Nothing is published.
 on:
   pull_request:
@@ -26,12 +26,12 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt
 
-      - name: OTPE + Stealer self-tests
+      - name: MISC. EDITOR + Stealer self-tests
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python tests/selftest.py
-          python tests/selftest_stealer_league.py
+          python tools/selftest.py
+          python tools/selftest_stealer_league.py
           python tools/selftest_stealer.py
 
       # The 8 FotMob cassette tests skipped below already failed in pes6-daily-updater (missing

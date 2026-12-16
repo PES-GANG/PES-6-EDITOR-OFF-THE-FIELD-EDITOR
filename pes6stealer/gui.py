@@ -422,7 +422,7 @@ class Stealer(QMainWindow):
 
         # files: PES 6 on the left, source game on the right
         top = QHBoxLayout()
-        g6 = QGroupBox("PES 6")
+        g6 = self.pes6_box = QGroupBox("PES 6")
         grid = QGridLayout(g6)
         self.of_field = QLineEdit()
         self.of_field.setReadOnly(True)

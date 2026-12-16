@@ -56,8 +56,9 @@ def _pil_to_pixmap(img: Image.Image) -> QPixmap:
 class AdboardsTab(QWidget):
     """Manage PES 6 stadium adboards inside Kitserver/GDB/stadiums/<stadium>/adboards."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, main):
+        super().__init__(main)
+        self.main = main
         self.game_dir = ""
         self.stadiums: list[tuple[str, Path]] = []
         self._build_ui()
@@ -117,12 +118,13 @@ class AdboardsTab(QWidget):
         right.addLayout(act)
         body.addLayout(right, 1)
 
-        self.lbl_status = QLabel("Load a PES 6 folder in the top bar to browse GDB stadium adboards.")
+        self.lbl_status = QLabel("Load a PES 6 folder at the top to browse Kitserver GDB stadium adboards.")
         self.lbl_status.setStyleSheet("color:#94a3b8;")
         root.addWidget(self.lbl_status)
 
-    def set_context(self, game_dir: str, _of_path: str = "") -> None:
-        self.game_dir = game_dir or ""
+    def on_session_loaded(self) -> None:
+        s = self.main.session
+        self.game_dir = s.game_dir if s else ""
         self.stadiums = discover_stadium_adboards(self.game_dir) if self.game_dir else []
         self._populate_stadiums()
         self.lbl_status.setText(f"Found {len(self.stadiums)} stadium(s) with adboards in GDB/stadiums.")
