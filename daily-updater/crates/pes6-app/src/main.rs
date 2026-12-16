@@ -59,11 +59,21 @@ enum Commands {
         /// patched with ml5000)
         #[arg(long, alias = "usar-ids-4784")]
         use_ids_4784: bool,
+        /// Exact Option File club indices to update, comma-separated (e.g. "12,57"); unlike
+        /// --clubs it never matches by name
+        #[arg(long)]
+        club_ids: Option<String>,
+        /// Also write the full report (with the XI preview of every club) as JSON to this file
+        #[arg(long)]
+        json: Option<PathBuf>,
     },
     /// Inspect a PES 6 Option File (clubs, players, free slots)
     Inspect {
         #[arg(short, long)]
         save: PathBuf,
+        /// Print the leagues and clubs as JSON (for PES 6: MISC. EDITOR)
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -107,7 +117,7 @@ fn main() -> Result<()> {
             gui::launch_gui(None).map_err(|e| anyhow::anyhow!("GUI error: {e}"))?;
             Ok(())
         }
-        Some(Commands::Inspect { save }) => {
+        Some(Commands::Inspect { save, json }) => {
             let of = OptionFile::load(&save)?;
             of.validate()?;
             let clubs = of.clubs();
@@ -115,6 +125,44 @@ fn main() -> Result<()> {
             let named = players.iter().filter(|p| !p.is_unused_slot()).count();
             let reg = of.registered_club_players();
             let free = of.available_creation_slots();
+            if json {
+                let fm_matches = preview_fotmob_matches(&clubs);
+                let saved_ids = load_manual_fotmob_ids();
+                let leagues: Vec<serde_json::Value> = of
+                    .club_leagues()
+                    .into_iter()
+                    .map(|league| {
+                        let clubs: Vec<serde_json::Value> = league
+                            .clubs
+                            .iter()
+                            .map(|item| {
+                                let m = fm_matches.get(&item.club.index);
+                                serde_json::json!({
+                                    "index": item.club.index,
+                                    "name": item.club.name,
+                                    "tla": item.club.tla,
+                                    "players": item.player_count,
+                                    "fotmob_id": m.map(|m| m.fotmob_id),
+                                    "fotmob_name": m.map(|m| m.fotmob_name.clone()),
+                                    "needs_review": m.map(|m| m.needs_review).unwrap_or(true),
+                                    "manual_fotmob_id": saved_ids.get(&item.club.name.trim().to_lowercase()),
+                                })
+                            })
+                            .collect();
+                        serde_json::json!({ "name": league.name, "clubs": clubs })
+                    })
+                    .collect();
+                let out = serde_json::json!({
+                    "save": save,
+                    "clubs": clubs.len(),
+                    "named_players": named,
+                    "registered_players": reg.len(),
+                    "free_slots": free,
+                    "leagues": leagues,
+                });
+                println!("{}", serde_json::to_string(&out)?);
+                return Ok(());
+            }
             println!("Option File: {}", save.display());
             println!("Clubs: {} total", clubs.len());
             println!(
@@ -154,6 +202,8 @@ fn main() -> Result<()> {
             max_clubs,
             last_match,
             use_ids_4784,
+            club_ids,
+            json,
         }) => {
             let save_path = save
                 .or_else(|| discover_option_files().into_iter().next())
@@ -176,8 +226,14 @@ fn main() -> Result<()> {
                     if let Some((club_q, id_str)) = pair.split_once('=') {
                         if let Some(fm_id) = parse_fotmob_id_input(id_str) {
                             let q = club_q.trim().to_lowercase();
+                            // a number is a club index (exact); anything else matches names
+                            let by_index = q.parse::<usize>().ok();
                             for c in &of_clubs {
-                                if c.name.to_lowercase().contains(&q) || q == c.index.to_string() {
+                                let hit = match by_index {
+                                    Some(i) => c.index == i,
+                                    None => c.name.to_lowercase().contains(&q),
+                                };
+                                if hit {
                                     manual_fotmob_ids.insert(c.index, fm_id);
                                 }
                             }
@@ -186,7 +242,19 @@ fn main() -> Result<()> {
                 }
             }
 
-            let selected_clubs = if let Some(filter) = clubs {
+            let selected_clubs = if let Some(raw) = club_ids {
+                let mut ids = Vec::new();
+                for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    let idx: usize = part
+                        .parse()
+                        .map_err(|_| anyhow::anyhow!("--club-ids: \"{part}\" is not a club index"))?;
+                    if !of_clubs.iter().any(|c| c.index == idx) {
+                        anyhow::bail!("--club-ids: no Option File club has index {idx}");
+                    }
+                    ids.push(idx);
+                }
+                Some(ids)
+            } else if let Some(filter) = clubs {
                 let queries: Vec<String> = filter
                     .split(',')
                     .map(|s| s.trim().to_lowercase())
@@ -237,6 +305,9 @@ fn main() -> Result<()> {
             });
             let report = rt.block_on(pes6_engine::run_update(&opts, Some(cb)))?;
             println!("\n{}", report.render_text());
+            if let Some(path) = json {
+                std::fs::write(&path, serde_json::to_string_pretty(&report)?)?;
+            }
             Ok(())
         }
     }

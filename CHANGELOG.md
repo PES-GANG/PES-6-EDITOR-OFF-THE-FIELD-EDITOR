@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+- **Daily Updater tab like EZ MISC. EDITOR**, on the same Rust engine (`PES6DailyEdit.exe`), not a port of FL's Python updater:
+  - *Play with* (usual formation of the last 5 matches / last XI), *Don't create missing players*, *Don't adjust existing players' stats*, *Also use ids 4784-4999* and *Apply instantly after download*.
+  - *League* selector + filter, club table with a tick box, index, players and the FotMob match (**✓** found, **⚠** to check, *manual* link), **Auto** and **Manual** (paste the FotMob link or id; remembered per club in the settings). **All / None**, **Auto** for the whole league and **BATCH UPDATE CHECKED (n)**.
+  - Auto/Manual download the live squad as a preview (nothing is written) and draw it on a **tactical pitch** (positions, numbers, captain, XI overall); **APPLY PREVIEWED CLUB TO PES 6** writes it (backup first) and the option file is reloaded.
+  - The engine's own window stays one click away (*Open the full Daily Updater window*) for AI import, Flashscore and the rest.
+- Engine (`daily-updater`): `inspect --json` (leagues and clubs with their FotMob match), `run --club-ids 1,5,9` (exact club indexes) and `run --json report.json` (the full report with the preview squads). `--fotmob-id 12=...` with a number now only matches club index 12.
+- Closing the program while the Daily Updater only reads or previews no longer asks; it asks only while it writes.
+
 ## 0.7.0
 - **Stealer tab like EZ MISC. EDITOR**: one row at the top, *Steal from* [GigaPack / World Pack .zip, WEPES Option File, SP Football Life 2027 folder, eFootball PES 2021 folder] + path + **Browse & Load...**, instead of the page with four source buttons and the Stealer's own game row and *Switch game*. Below, the same three columns as EZ MISC. EDITOR: *Source team* (league, type to search, **STEAL WHOLE LEAGUE...** under the list), *Squad*, and *Target PES 6 team*, with a big red **STEAL SQUAD** button. The FL tables / FL EDIT / key row stays for Football Life and PES 2021 sources. The engine (`pes6stealer`) is unchanged.
 

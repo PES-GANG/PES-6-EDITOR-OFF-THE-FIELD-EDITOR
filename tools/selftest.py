@@ -434,6 +434,75 @@ def test_merged_tabs():
     print("OK: Stealer + Daily Updater tabs")
 
 
+def test_daily_like_fl():
+    """Daily Updater: FL screen fed by the Rust engine's JSON (no process is started)."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import json
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+
+    from pes6misc.daily import daily_tab
+    from pes6misc.gui import MainWindow
+
+    args = daily_tab.build_run_args("OF", "", True, False, False, False, False,
+                                    club_ids=[3, 1], fotmob_ids={1: "8455"}, json_path="r.json")
+    assert args == ["run", "--save", "OF", "--preview", "--club-ids", "3,1",
+                    "--fotmob-id", "1=8455", "--json", "r.json"], args
+
+    app = QApplication.instance() or QApplication([])
+    win = MainWindow(autoload=False)
+    tab = win.daily_tab
+    tab._saved_links = {"palestino": "1234"}
+    inspect = {"save": "OF", "clubs": 3, "named_players": 60, "registered_players": 60, "free_slots": 9,
+               "leagues": [
+                   {"name": "Chile", "clubs": [
+                       {"index": 1, "name": "Colo-Colo", "tla": "COL", "players": 23, "fotmob_id": 8455,
+                        "fotmob_name": "Colo Colo", "needs_review": False, "manual_fotmob_id": None},
+                       {"index": 2, "name": "Palestino", "tla": "PAL", "players": 22, "fotmob_id": None,
+                        "fotmob_name": None, "needs_review": False, "manual_fotmob_id": None}]},
+                   {"name": "Argentina", "clubs": [
+                       {"index": 3, "name": "Boca Juniors", "tla": "BOC", "players": 25, "fotmob_id": 10077,
+                        "fotmob_name": "Boca", "needs_review": True, "manual_fotmob_id": None}]}]}
+    tab.load_inspect_json("engine log line\n" + json.dumps(inspect))
+    assert tab.league.count() == 3 and tab.league.itemText(1) == "Chile (2)"
+    assert tab.table.rowCount() == 3 and tab.manual == {2: "1234"}, "saved manual links come back by club name"
+    assert tab.table.item(1, 4).text().startswith("manual:")
+    assert tab.table.item(2, 4).text().startswith("⚠"), "FotMob match to review"
+    tab.league.setCurrentIndex(2)
+    assert tab.rows == [3]
+    tab.table.item(0, 0).setCheckState(Qt.Checked)
+    assert tab.checked == {3} and tab.b_batch.text() == "BATCH UPDATE CHECKED (1)"
+    tab.league.setCurrentIndex(0)
+    tab.q.setText("colo")
+    assert tab.rows == [1]
+    tab.select_visible()
+    assert tab.checked == {1, 3}
+    run = tab._run_args(sorted(tab.checked), False, "b.json")
+    assert "--club-ids" in run and run[run.index("--club-ids") + 1] == "1,3" and "--fotmob-id" not in run
+    tab.manual[1] = "999"
+    run = tab._run_args([1], True)
+    assert run[run.index("--fotmob-id") + 1] == "1=999" and "--preview" in run
+
+    slots = [{"slot_index": i, "player_id": 100 + i, "name": f"P{i}", "shirt_number": i + 1, "age": 25,
+              "overall": 70, "reg_pos": "GK" if i == 0 else "CF", "form_role": "GK" if i == 0 else "CF",
+              "pitch_x": 2 + i * 4, "pitch_y": 50, "is_captain": i == 5} for i in range(14)]
+    report = {"transfers_applied": ["a"], "players_created": [], "stats_updated": [], "formations_updated": ["f"],
+              "warnings": [], "club_previews": [{"club_index": 1, "club_name": "Colo-Colo", "formation": "4-4-2",
+                                                 "source": "FotMob", "slots": slots}]}
+    tab.show_report(report, {"kind": "preview", "clubs": [1]})
+    assert tab.previewed == 1 and tab.b_apply.isEnabled()
+    assert tab.pitch.snap["club_name"] == "Colo-Colo"
+    assert "4-4-2" in tab.preview_lbl.text()
+    tab.pitch.resize(400, 560)
+    tab.pitch.grab()  # paints the pitch without errors
+    tab.show_report({"club_previews": []}, {"kind": "preview", "clubs": [2]})
+    assert tab.previewed is None and not tab.b_apply.isEnabled()
+    assert not tab.is_busy()
+    win.close()
+    print("OK: Daily Updater like FL")
+
+
 if __name__ == "__main__":
     test_layout_like_fl()
     test_session_and_save_all()
@@ -442,4 +511,5 @@ if __name__ == "__main__":
     test_adboards_like_fl()
     test_misc_tabs_and_adx()
     test_merged_tabs()
+    test_daily_like_fl()
     print("ALL TESTS PASSED")

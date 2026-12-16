@@ -14,6 +14,7 @@ path = "src/main.rs"
 pes6-engine.workspace = true
 pes6-save.workspace = true
 anyhow.workspace = true
+serde_json.workspace = true
 clap = { version = "4", features = ["derive"] }
 eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
 rfd = "0.15"
