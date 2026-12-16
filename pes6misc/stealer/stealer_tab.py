@@ -1,9 +1,10 @@
 """Stealer tab: the PES 6 Stealer (`pes6stealer`, squads + kits from Football Life 2027, eFootball
-PES 2021, a WEPES folder or an FL World Pack / GigaPack .zip) inside OTPE, like the Stealer tab of
-EZ MISC. EDITOR.
+PES 2021, a WEPES folder or an FL World Pack / GigaPack .zip) inside MISC. EDITOR, like the Stealer
+tab of EZ MISC. EDITOR.
 
 The Stealer window is built only when a source is chosen, because opening a source reads the
-game's files (it can take a while the first time).
+game's files (it can take a while the first time). It works on the SAME option file object as the
+rest of the program (the one opened at the top), so stolen squads are written with *Save All*.
 """
 
 from __future__ import annotations
@@ -22,8 +23,9 @@ SOURCE_BUTTONS = (
 
 
 class StealerTab(QWidget):
-    def __init__(self, parent: Optional[QWidget] = None):
-        super().__init__(parent)
+    def __init__(self, main: Optional[QWidget] = None):
+        super().__init__(main)
+        self.main = main
         self.stealer = None
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(0, 0, 0, 0)
@@ -53,14 +55,45 @@ class StealerTab(QWidget):
         if self.stealer is None:
             self.stealer = Stealer(source=source)
             self.stealer.setWindowFlags(Qt.WindowType.Widget)
+            # The option file and GDB come from the top bar; saving is Save All.
+            self.stealer.menuBar().hide()
+            self.stealer.pes6_box.hide()
+            self.stealer.save_option_file = self._save_via_main
             self.chooser.hide()
             self.lay.addWidget(self.stealer)
         else:
             self.stealer.apply_source(source)
+        self.on_session_loaded()
         self.stealer.show()
 
+    def on_session_loaded(self) -> None:
+        """Points the Stealer at the session's option file object and Kitserver GDB."""
+        st = self.stealer
+        s = getattr(self.main, "session", None)
+        if st is None:
+            return
+        st.of = s.of if s else None
+        st.dirty = False
+        st.backed_up = True  # Save All makes the backup
+        st.of_field.setText(s.of_path if s and s.of else "")
+        st.set_gdb(s.gdb_dir if s else "")
+        st.fill_pes()
+        st.replan()
+        st.update_buttons()
+
+    @property
+    def dirty(self) -> bool:
+        return self.stealer is not None and self.stealer.dirty
+
+    def mark_saved(self) -> None:
+        if self.stealer is not None:
+            self.stealer.dirty = False
+            self.stealer.update_buttons()
+
+    def _save_via_main(self) -> bool:
+        self.main.save_session()
+        return not self.dirty
+
     def confirm_close(self) -> bool:
-        """Asks to save stolen squads not yet written (True = OK to close)."""
-        if self.stealer is None:
-            return True
-        return self.stealer.confirm_discard()
+        """Stolen squads live in the shared option file: the main window asks about them."""
+        return True

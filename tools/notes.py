@@ -12,8 +12,8 @@ with open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8") as f:
             continue
         if on:
             out.append(line.rstrip("\n"))
-text = "\n".join(out).strip() or "PES 6 Stealer " + ver
-text += ("\n\n**Download** `PES6.Stealer.%s.exe` below and double-click it (no install needed). "
+text = "\n".join(out).strip() or "PES 6: MISC. EDITOR " + ver
+text += ("\n\n**Download** `PES6.MISC.EDITOR.%s.exe` below and double-click it (no install needed). "
          "Windows may warn that the program is not signed: More info > Run anyway." % ver)
 sys.stdout.reconfigure(encoding="utf-8")
 print(text)

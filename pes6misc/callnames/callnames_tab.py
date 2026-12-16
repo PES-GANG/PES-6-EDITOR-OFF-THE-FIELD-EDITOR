@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import datetime
-import os
-import shutil
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -26,9 +23,9 @@ from PySide6.QtWidgets import (
 )
 
 from pes6stealer import optionfile as of_mod
-from pes6stealer.gdb import Gdb, auto_gdb
 
-from . import adx
+from ..core import adx
+from ..searchable import make_searchable
 
 LANG_AFS = (
     ("Spanish (s_sound.afs)", "s_sound.afs"),
@@ -43,13 +40,11 @@ LANG_AFS = (
 class CallnamesTab(QWidget):
     """Browse player callname IDs (OF offset 48), play ADX audio, assign IDs, and import ADX via afs2fs."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, main):
+        super().__init__(main)
+        self.main = main
         self.game_dir: str = ""
-        self.of_path: str = ""
         self.of: of_mod.OptionFile | None = None
-        self.gdb: Gdb | None = None
-        self._dirty = False
         self._build_ui()
 
     def _build_ui(self):
@@ -59,14 +54,14 @@ class CallnamesTab(QWidget):
 
         top = QHBoxLayout()
         top.addWidget(QLabel("Language AFS:"))
-        self.cb_lang = QComboBox()
+        self.cb_lang = make_searchable(QComboBox())
         for label, fname in LANG_AFS:
             self.cb_lang.addItem(label, fname)
         self.cb_lang.currentIndexChanged.connect(self._refresh_players)
         top.addWidget(self.cb_lang)
 
         top.addWidget(QLabel("Team:"))
-        self.cb_team = QComboBox()
+        self.cb_team = make_searchable(QComboBox())
         self.cb_team.setMinimumWidth(240)
         self.cb_team.currentIndexChanged.connect(self._refresh_players)
         top.addWidget(self.cb_team, 1)
@@ -76,11 +71,6 @@ class CallnamesTab(QWidget):
         self.ed_filter.textChanged.connect(self._refresh_players)
         top.addWidget(self.ed_filter)
 
-        self.b_save = QPushButton("Save Option File (with backup)")
-        self.b_save.setStyleSheet("QPushButton{background:#2e7d32;color:white;font-weight:bold;padding:5px 12px}")
-        self.b_save.setEnabled(False)
-        self.b_save.clicked.connect(self._save_of)
-        top.addWidget(self.b_save)
         root.addLayout(top)
 
         self.tbl = QTableWidget(0, 5)
@@ -123,34 +113,31 @@ class CallnamesTab(QWidget):
         act.addStretch(1)
         root.addLayout(act)
 
-        self.lbl_status = QLabel("Load a PES 6 folder and Option File in the top bar to edit Callnames.")
+        self.lbl_status = QLabel("Load a PES 6 folder and option file at the top to edit callnames. Changes are written with Save All.")
         self.lbl_status.setStyleSheet("color:#94a3b8;")
         root.addWidget(self.lbl_status)
 
-    def set_context(self, game_dir: str, of_path: str) -> None:
-        self.game_dir = game_dir or ""
-        self.of_path = of_path or ""
-        gdb_dir = auto_gdb(self.game_dir) if self.game_dir else None
-        self.gdb = Gdb(gdb_dir) if gdb_dir else None
-        self.of = None
-        self._dirty = False
-        self.b_save.setEnabled(False)
+    def on_session_loaded(self) -> None:
+        s = self.main.session
+        self.game_dir = s.game_dir if s else ""
+        self.of = s.of if s else None
+        self.cb_team.blockSignals(True)
         self.cb_team.clear()
         self.tbl.setRowCount(0)
-        if self.of_path and os.path.isfile(self.of_path):
-            try:
-                self.of = of_mod.OptionFile(self.of_path)
-            except Exception as exc:
-                self.lbl_status.setText(f"Could not read Option File: {exc}")
-                return
-            for li in range(of_mod.CLUBS + 64):
-                name = of_mod.team_name(self.of, li, self.gdb)
-                tag = "Club" if of_mod.is_club(li) else "NT"
-                self.cb_team.addItem(f"{name} ({tag})", li)
-            self.lbl_status.setText(f"Loaded {self.of_path}")
-            self._refresh_players()
-        else:
-            self.lbl_status.setText("Select a valid KONAMI-WIN32PES6OPT in the top bar.")
+        if self.of is None:
+            self.cb_team.blockSignals(False)
+            self.lbl_status.setText("Open a KONAMI-WIN32PES6OPT at the top to edit callnames.")
+            return
+        for li, name, club in s.teams():
+            self.cb_team.addItem(f"{name}  [{'Club' if club else 'NT'}]", li)
+        self.cb_team.blockSignals(False)
+        self.lbl_status.setText(f"{len(s.teams())} teams. Changes are written with Save All.")
+        self._refresh_players()
+
+    def _changed(self) -> None:
+        self.main.session.mark_dirty()
+        self.lbl_status.setText("Callnames changed: press Save All to write the option file.")
+        self._refresh_players()
 
     def _afs_name(self) -> str:
         return str(self.cb_lang.currentData() or "s_sound.afs")
@@ -236,9 +223,7 @@ class CallnamesTab(QWidget):
         cid = self.sp_id.value()
         self.of.set(pid, of_mod.call_name, cid)
         self.of.set(pid, of_mod.call_edited, 1)
-        self._dirty = True
-        self.b_save.setEnabled(True)
-        self._refresh_players()
+        self._changed()
 
     def _clear_id(self):
         pid = self._selected_pid()
@@ -246,9 +231,7 @@ class CallnamesTab(QWidget):
             return
         self.of.set(pid, of_mod.call_name, 0xCDCD)
         self.of.set(pid, of_mod.call_edited, 1)
-        self._dirty = True
-        self.b_save.setEnabled(True)
-        self._refresh_players()
+        self._changed()
 
     def _import_adx(self):
         pid = self._selected_pid()
@@ -271,14 +254,3 @@ class CallnamesTab(QWidget):
             self._refresh_players()
         except Exception as exc:
             QMessageBox.critical(self, "Import failed", str(exc))
-
-    def _save_of(self):
-        if self.of is None or not self.of_path:
-            return
-        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-        bak = f"{self.of_path}.bak-{stamp}"
-        shutil.copy2(self.of_path, bak)
-        self.of.save(self.of_path)
-        self._dirty = False
-        self.b_save.setEnabled(False)
-        self.lbl_status.setText(f"Saved Option File (backup: {os.path.basename(bak)})")

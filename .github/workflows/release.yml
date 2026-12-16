@@ -1,7 +1,7 @@
 name: Release
 
 # One program: PES 6: MISC. EDITOR (Stealer + Daily Updater + Callnames + Chants + Adboards).
-# Formerly PES 6: OTPE. Kits Studio has moved to PES-GANG/PES-6-EZ-KITMAKER.
+# Same layout and flow as EZ MISC. EDITOR (FL-PES2021-MISC.EDITOR). Kits live in PES-GANG/PES-6-EZ-KITMAKER.
 on:
   push:
     branches: [main]
@@ -35,8 +35,8 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python tests/selftest.py
-          python tests/selftest_stealer_league.py
+          python tools/selftest.py
+          python tools/selftest_stealer_league.py
           python tools/selftest_stealer.py
 
       - name: Daily Updater tests (Option File engine)
@@ -59,10 +59,17 @@ jobs:
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           python -m PyInstaller --noconfirm --onefile --windowed --name "PES6.MISC.EDITOR.$v" `
-            --add-data "pes6otpe/blender_kit_studio_addon.py;pes6otpe" `
+            --icon pes6stealer/icon.ico `
             --add-data "pes6stealer/icon.png;pes6stealer" `
             --add-binary "daily-updater/target/release/PES6DailyEdit.exe;." `
             run_misc_editor.py
+
+      - name: Release notes (from CHANGELOG.md + SHA-256)
+        shell: bash
+        run: |
+          v="${{ steps.ver.outputs.version }}"
+          python tools/notes.py "$v" > notes.md
+          python -c "import hashlib,sys; f='dist/PES6.MISC.EDITOR.'+sys.argv[1]+'.exe'; print(); print('SHA-256: ' + hashlib.sha256(open(f,'rb').read()).hexdigest())" "$v" >> notes.md
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -72,4 +79,4 @@ jobs:
           files: |
             dist/PES6.MISC.EDITOR.${{ steps.ver.outputs.version }}.exe
             daily-updater/target/release/PES6DailyEdit.exe
-          generate_release_notes: true
+          body_path: notes.md

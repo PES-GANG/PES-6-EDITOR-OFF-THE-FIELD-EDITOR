@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+- **Same layout and flow as EZ MISC. EDITOR** (FL-PES2021-MISC.EDITOR):
+  - Top bar in two rows: *Game folder (PES 6)* with Browse game / Load / Detect, and *Option File* with Open / **Save All**. Status line at the bottom ("Loaded PES 6: 204 teams, Kitserver GDB found, PES6.exe"). Ko-fi button in the menu bar corner. Default Windows look (the dark theme is gone, like EZ MISC. EDITOR).
+  - **One shared session**: the option file is opened once and every tab (Stealer, Daily Updater, Callnames, Chants, Adboards) uses the same one. Before, Callnames, Chants and the Stealer each opened their own copy, so saving in one tab could undo another tab's changes.
+  - **Save All** writes everything at once with a backup in `%APPDATA%\PES6MISC\backups`. Callnames no longer has its own save button; *Copy chants from team* is kept until Save All (one `PES6.exe.bak-<date>` per save); squads stolen with the Stealer are saved with Save All too. Closing or reloading with unsaved changes asks first.
+  - The game folder and option file are remembered and loaded when the program opens (`%APPDATA%\PES6MISC\settings.json`).
+  - Every selector can be typed into to search (team and language in Callnames).
+  - The Stealer tab hides its own option file / GDB row and menu: they come from the top bar.
+  - The Daily Updater tab updates the option file from the top bar and reloads it when the engine finishes; it asks to Save All first if there are unsaved changes.
+- Code layout like EZ MISC. EDITOR: package `pes6misc/` with `core/` (session, ADX, backups) and one folder per tab. Tests moved to `tools/selftest.py` and `tools/selftest_stealer_league.py`.
+- Removed the old Kit Studio code (`kits_tab`, `kit_builder`, `kit_transformer`, 3D viewer, Blender add-on, `docs/KIT_CREATION_GUIDE.md`) and `run_otpe.py`: kits live in PES 6 EZ KITMAKER since 0.2.0.
+- Release notes are taken from this changelog, with the SHA-256 of the `.exe`.
+
 ## 0.2.0
 - **Renamed to PES 6: MISC. EDITOR** (formerly PES 6: OTPE), aligned with `FL-PES2021-MISC.EDITOR`. Release executable is now `PES6.MISC.EDITOR.<version>.exe` (plus `PES6DailyEdit.exe`).
 - **Moved Kits tab** to its dedicated repository **[PES-6-EZ-KITMAKER](https://github.com/PES-GANG/PES-6-EZ-KITMAKER)**.

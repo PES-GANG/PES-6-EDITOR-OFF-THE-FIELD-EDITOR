@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime
-import os
 import shutil
 import struct
 from pathlib import Path
@@ -28,9 +27,9 @@ from PySide6.QtWidgets import (
 )
 
 from pes6stealer import optionfile as of_mod
-from pes6stealer.gdb import Gdb, auto_gdb
 
-from . import adx
+from ..core import adx
+from ..core.session import find_pes6_exe  # noqa: F401  (re-exported for the tests)
 
 CHANT_TABLE_OFFSET = 0x7AEE20
 CHANT_TABLE_COUNT = 274
@@ -42,20 +41,6 @@ AFS_NAMES = {
 }
 
 
-def find_pes6_exe(game_dir: str) -> Path | None:
-    p = Path(game_dir)
-    if not p.is_dir():
-        return None
-    for cand in ("PES6.exe", "pes6.exe"):
-        f = p / cand
-        if f.is_file() and f.stat().st_size > CHANT_TABLE_OFFSET + CHANT_TABLE_COUNT * 4:
-            return f
-    for f in p.iterdir():
-        if f.is_file() and f.suffix.lower() == ".exe" and f.stat().st_size > CHANT_TABLE_OFFSET + CHANT_TABLE_COUNT * 4:
-            return f
-    return None
-
-
 def read_chant_table(exe_path: str | Path) -> list[int]:
     with open(exe_path, "rb") as fh:
         fh.seek(CHANT_TABLE_OFFSET)
@@ -63,22 +48,30 @@ def read_chant_table(exe_path: str | Path) -> list[int]:
     return list(struct.unpack(f"<{CHANT_TABLE_COUNT}I", raw))
 
 
-def write_chant_entry(exe_path: str | Path, team_idx: int, value: int) -> Path:
+def write_chant_entries(exe_path: str | Path, entries: dict[int, int]) -> Path:
+    """Writes {team index: value} into the chant table, with ONE backup of PES6.exe first."""
     p = Path(exe_path)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     bak = p.with_name(f"{p.name}.bak-{stamp}")
     shutil.copy2(p, bak)
     with p.open("r+b") as fh:
-        fh.seek(CHANT_TABLE_OFFSET + team_idx * 4)
-        fh.write(struct.pack("<I", value & 0xFFFFFFFF))
+        for team_idx, value in sorted(entries.items()):
+            fh.seek(CHANT_TABLE_OFFSET + team_idx * 4)
+            fh.write(struct.pack("<I", value & 0xFFFFFFFF))
     return bak
+
+
+def write_chant_entry(exe_path: str | Path, team_idx: int, value: int) -> Path:
+    return write_chant_entries(exe_path, {team_idx: value})
 
 
 class ChantsTab(QWidget):
     """Inspect, play, import (afs2fs), mute, and copy PES 6 team chants (5 ADX slots per team)."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, main):
+        super().__init__(main)
+        self.main = main
+        self.pending: dict[int, int] = {}  # team index -> new chant value, written with Save All
         self.game_dir: str = ""
         self.exe_path: Path | None = None
         self.table: list[int] = []
@@ -137,20 +130,35 @@ class ChantsTab(QWidget):
         b_mute.clicked.connect(self._mute_slot)
         act.addWidget(b_mute)
 
-        b_copy = QPushButton("Copy chants from team (PES6.exe)...")
+        b_copy = QPushButton("Copy chants from team...")
         b_copy.clicked.connect(self._copy_from_team)
         act.addWidget(b_copy)
         act.addStretch(1)
         right.addLayout(act)
         body.addLayout(right, 1)
 
-        self.lbl_status = QLabel("Load a PES 6 folder in the top bar to manage Chants.")
+        self.lbl_status = QLabel("Load a PES 6 folder at the top to manage chants. Chant changes are written with Save All.")
         self.lbl_status.setStyleSheet("color:#94a3b8;")
         root.addWidget(self.lbl_status)
 
-    def set_context(self, game_dir: str, of_path: str) -> None:
-        self.game_dir = game_dir or ""
-        self.exe_path = find_pes6_exe(self.game_dir) if self.game_dir else None
+    @property
+    def dirty(self) -> bool:
+        return bool(self.pending)
+
+    def save(self) -> bool:
+        """Writes the pending chant changes into PES6.exe (backup next to it). Called by Save All."""
+        if not self.pending or not self.exe_path:
+            return False
+        bak = write_chant_entries(self.exe_path, self.pending)
+        self.pending.clear()
+        self.lbl_status.setText(f"Saved chants into {self.exe_path.name} (backup: {bak.name})")
+        return True
+
+    def on_session_loaded(self) -> None:
+        s = self.main.session
+        self.game_dir = s.game_dir if s else ""
+        self.exe_path = s.exe_path if s else None
+        self.pending.clear()
         self.table = []
         self.team_names = []
         self.lst_teams.clear()
@@ -165,9 +173,8 @@ class ChantsTab(QWidget):
             self.lbl_status.setText(f"Could not read chant table: {exc}")
             return
 
-        of = of_mod.OptionFile(of_path) if (of_path and os.path.isfile(of_path)) else None
-        gdb_dir = auto_gdb(self.game_dir)
-        gdb = Gdb(gdb_dir) if gdb_dir else None
+        of = s.of
+        gdb = s.gdb
 
         # 0..63 = nationals, 64..203 = clubs
         for idx in range(204):
@@ -288,10 +295,7 @@ class ChantsTab(QWidget):
             return
         src_idx = self.team_names.index(choice)
         val = self.table[src_idx]
-        try:
-            bak = write_chant_entry(self.exe_path, idx, val)
-            self.table[idx] = val
-            self.lbl_status.setText(f"Updated {self.exe_path.name} (backup: {bak.name})")
-            self._on_team_selected(self.lst_teams.currentItem(), None)
-        except Exception as exc:
-            QMessageBox.critical(self, "Write failed", str(exc))
+        self.table[idx] = val
+        self.pending[idx] = val
+        self.lbl_status.setText(f"Chants of {self.team_names[idx]} changed: press Save All to write {self.exe_path.name}.")
+        self._on_team_selected(self.lst_teams.currentItem(), None)

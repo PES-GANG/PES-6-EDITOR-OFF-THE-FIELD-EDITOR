@@ -6,9 +6,6 @@ dist/
 *.spec
 .venv/
 venv/
-blender_assets/
-tools/build_pes6_kit_blend.py
-tools/make_blender_textures.py
 *.bak-*
 .DS_Store
 Thumbs.db
