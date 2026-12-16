@@ -1,4 +1,5 @@
-"""PES 6 Callnames tab (ported from FL-PES2021-MISC.EDITOR to PES 6 Option File + afs2fs ADX)."""
+"""Callnames tab: see and change which name the commentator says for each player (same layout and flow as
+the Callnames tab of EZ MISC. EDITOR, on the PES 6 option file + commentary .afs / Kitserver afs2fs)."""
 
 from __future__ import annotations
 
@@ -7,17 +8,20 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
-    QSpinBox,
+    QSplitter,
     QTableWidget,
     QTableWidgetItem,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -25,232 +29,367 @@ from PySide6.QtWidgets import (
 from pes6stealer import optionfile as of_mod
 
 from ..core import adx
+from ..core import callnames as cn
+from ..core.leagues import league_of, read_club_leagues
 from ..searchable import make_searchable
 
-LANG_AFS = (
-    ("Spanish (s_sound.afs)", "s_sound.afs"),
-    ("English (e_sound.afs)", "e_sound.afs"),
-    ("French (f_sound.afs)", "f_sound.afs"),
-    ("German (g_sound.afs)", "g_sound.afs"),
-    ("Italian (i_sound.afs)", "i_sound.afs"),
-    ("Japanese (j_sound.afs)", "j_sound.afs"),
-)
+PCOLS = ["Role", "#", "Player", "Id", "Callname", "Says", "Audio"]
+LCOLS = ["Name", "Callname id", "Players", "From"]
+MAX_LIST = 600
 
 
 class CallnamesTab(QWidget):
-    """Browse player callname IDs (OF offset 48), play ADX audio, assign IDs, and import ADX via afs2fs."""
-
     def __init__(self, main):
         super().__init__(main)
         self.main = main
-        self.game_dir: str = ""
+        self.game_dir = ""
         self.of: of_mod.OptionFile | None = None
-        self._build_ui()
+        self.com: cn.Commentary | None = None
+        self._cache: dict[str, cn.Commentary] = {}
+        self._index: dict[str, list[int]] | None = None
+        self.entries: list[tuple[str, int, int, str, str]] = []
+        self.rows: list[int] = []
+        self.leagues: list[tuple[str, list[int]]] = []
 
-    def _build_ui(self):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(8, 8, 8, 8)
-        root.setSpacing(8)
+        v = QVBoxLayout(self)
+        info = QLabel(
+            "The commentator says a player's name from his callname: an entry of the commentary sound file "
+            "(s_sound.afs, e_sound.afs...). Pick the commentary language and a team, select a player, then type a "
+            "name in the search box on the right and press Assign (or double-click). Red = the commentator has no "
+            "audio for that player and says nothing. Changes are written with Save All."
+        )
+        info.setWordWrap(True)
+        v.addWidget(info)
 
         top = QHBoxLayout()
-        top.addWidget(QLabel("Language AFS:"))
-        self.cb_lang = make_searchable(QComboBox())
-        for label, fname in LANG_AFS:
-            self.cb_lang.addItem(label, fname)
-        self.cb_lang.currentIndexChanged.connect(self._refresh_players)
-        top.addWidget(self.cb_lang)
-
+        top.addWidget(QLabel("Commentary:"))
+        self.lang = make_searchable(QComboBox())
+        self.lang.setMinimumWidth(200)
+        self.lang.currentIndexChanged.connect(self.load_lang)
+        top.addWidget(self.lang)
         top.addWidget(QLabel("Team:"))
-        self.cb_team = make_searchable(QComboBox())
-        self.cb_team.setMinimumWidth(240)
-        self.cb_team.currentIndexChanged.connect(self._refresh_players)
-        top.addWidget(self.cb_team, 1)
+        self.team = make_searchable(QComboBox())
+        self.team.setMinimumWidth(280)
+        self.team.currentIndexChanged.connect(self.load_team)
+        top.addWidget(self.team)
+        self.only_missing = QCheckBox("Only players without audio")
+        self.only_missing.toggled.connect(self.load_team)
+        top.addWidget(self.only_missing)
+        top.addStretch(1)
+        v.addLayout(top)
 
-        self.ed_filter = QLineEdit()
-        self.ed_filter.setPlaceholderText("Filter players...")
-        self.ed_filter.textChanged.connect(self._refresh_players)
-        top.addWidget(self.ed_filter)
-
-        root.addLayout(top)
-
-        self.tbl = QTableWidget(0, 5)
-        self.tbl.setHorizontalHeaderLabels(["Player ID", "Name", "Callname ID", "AFS Entry", "Audio Status"])
-        self.tbl.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.tbl.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.tbl.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self.tbl.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.tbl.itemSelectionChanged.connect(self._on_row_selected)
-        root.addWidget(self.tbl, 1)
-
-        act = QHBoxLayout()
-        self.b_play = QPushButton("Play ADX")
-        self.b_play.clicked.connect(self._play_selected)
-        act.addWidget(self.b_play)
-
-        b_stop = QPushButton("Stop")
+        split = QSplitter(Qt.Horizontal)
+        left = QWidget()
+        lv = QVBoxLayout(left)
+        lv.setContentsMargins(0, 0, 0, 0)
+        self.ptable = QTableWidget(0, len(PCOLS))
+        self.ptable.setHorizontalHeaderLabels(PCOLS)
+        self.ptable.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.ptable.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.ptable.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.ptable.horizontalHeader().setStretchLastSection(True)
+        self.ptable.setColumnWidth(2, 200)
+        self.ptable.setColumnWidth(5, 170)
+        self.ptable.currentCellChanged.connect(self._player_selected)
+        lv.addWidget(self.ptable, 1)
+        pb = QHBoxLayout()
+        b_play = QPushButton("▶ Play player's callname")
+        b_play.clicked.connect(self.play_player)
+        b_stop = QPushButton("■ Stop")
         b_stop.clicked.connect(adx.stop_playback)
-        act.addWidget(b_stop)
+        b_clear = QPushButton("No callname")
+        b_clear.setToolTip("Callname 0xCDCD: the commentator says nothing for this player.")
+        b_clear.clicked.connect(self.clear_callname)
+        b_imp = QPushButton("Import ADX...")
+        b_imp.setToolTip("Put your own .adx as this player's callname, through Kitserver afs2fs "
+                         "(kitserver\\dat\\<afs>\\unknow_NNNNN.adx). The .afs files are never changed.")
+        b_imp.clicked.connect(self.import_adx)
+        b_auto = QPushButton("Auto-match team")
+        b_auto.setToolTip("For every player of this team without audio, look for his surname in the callname list "
+                          "and assign it. Players that already have audio are left alone.")
+        b_auto.clicked.connect(lambda: self.auto_match(False))
+        b_auto_l = QPushButton("Auto-match league")
+        b_auto_l.setToolTip("Same as Auto-match team, for every club of this team's league (from PES6.exe).")
+        b_auto_l.clicked.connect(lambda: self.auto_match(True))
+        for b in (b_play, b_stop, b_clear, b_imp, b_auto, b_auto_l):
+            pb.addWidget(b)
+        lv.addLayout(pb)
+        split.addWidget(left)
 
-        act.addSpacing(12)
-        act.addWidget(QLabel("Callname ID:"))
-        self.sp_id = QSpinBox()
-        self.sp_id.setRange(0, 65535)
-        self.sp_id.setValue(0)
-        act.addWidget(self.sp_id)
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        self.q = QLineEdit()
+        self.q.setPlaceholderText("Type a name or callname id to search (e.g. GONZALEZ, 8421)")
+        self.q.textChanged.connect(self.filter_list)
+        self.q.returnPressed.connect(self.assign)
+        rv.addWidget(self.q)
+        self.ltable = QTableWidget(0, len(LCOLS))
+        self.ltable.setHorizontalHeaderLabels(LCOLS)
+        self.ltable.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.ltable.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.ltable.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.ltable.horizontalHeader().setStretchLastSection(True)
+        self.ltable.setColumnWidth(0, 220)
+        self.ltable.cellDoubleClicked.connect(lambda *_: self.assign())
+        rv.addWidget(self.ltable, 1)
+        rb = QHBoxLayout()
+        b_lplay = QPushButton("▶ Play")
+        b_lplay.clicked.connect(self.play_list)
+        b_assign = QPushButton("← Assign to selected player")
+        b_assign.clicked.connect(self.assign)
+        rb.addWidget(b_lplay)
+        rb.addWidget(b_assign)
+        self.count_lbl = QLabel("")
+        rb.addWidget(self.count_lbl, 1)
+        rv.addLayout(rb)
+        split.addWidget(right)
+        split.setSizes([700, 500])
+        v.addWidget(split, 1)
 
-        b_assign = QPushButton("Assign ID")
-        b_assign.clicked.connect(self._assign_id)
-        act.addWidget(b_assign)
+        self.log = QTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumHeight(110)
+        v.addWidget(self.log)
 
-        b_clear = QPushButton("Clear (0xCDCD)")
-        b_clear.clicked.connect(self._clear_id)
-        act.addWidget(b_clear)
-
-        act.addSpacing(12)
-        b_imp = QPushButton("Import ADX to afs2fs...")
-        b_imp.clicked.connect(self._import_adx)
-        act.addWidget(b_imp)
-        act.addStretch(1)
-        root.addLayout(act)
-
-        self.lbl_status = QLabel("Load a PES 6 folder and option file at the top to edit callnames. Changes are written with Save All.")
-        self.lbl_status.setStyleSheet("color:#94a3b8;")
-        root.addWidget(self.lbl_status)
-
+    # --- session / language
     def on_session_loaded(self) -> None:
         s = self.main.session
         self.game_dir = s.game_dir if s else ""
         self.of = s.of if s else None
-        self.cb_team.blockSignals(True)
-        self.cb_team.clear()
-        self.tbl.setRowCount(0)
-        if self.of is None:
-            self.cb_team.blockSignals(False)
-            self.lbl_status.setText("Open a KONAMI-WIN32PES6OPT at the top to edit callnames.")
+        self.leagues = read_club_leagues(s.exe_path) if s else []
+        self._cache.clear()
+        self.com = None
+        self.lang.blockSignals(True)
+        self.lang.clear()
+        if s:
+            for label, name in cn.find_languages(s.game_dir):
+                self.lang.addItem(label, name)
+        self.lang.blockSignals(False)
+        self.team.blockSignals(True)
+        self.team.clear()
+        if s and s.of is not None:
+            for li, name, club in s.teams():
+                self.team.addItem(f"{name}  [{'Club' if club else 'NT'}]", li)
+        self.team.blockSignals(False)
+        if s and s.of is None:
+            self.log.append("Open the option file at the top to edit callnames.")
+        self.load_lang()
+
+    def load_lang(self, *_a) -> None:
+        name = self.lang.currentData()
+        self.com = None
+        self._index = None
+        if self.game_dir and name and self.of is not None:
+            com = self._cache.get(name)
+            if com is None:
+                QApplication.setOverrideCursor(Qt.WaitCursor)
+                try:
+                    com = cn.Commentary(self.game_dir, name, self.of)
+                    n_edit = com.load_edit_list()
+                    self._cache[name] = com
+                    with_audio = sum(1 for c in com.users if com.has_audio(c))
+                    self.log.append(
+                        f"{name}: {len(com.sizes)} entries, {len(com.overrides)} afs2fs files; "
+                        f"{with_audio} of the {len(com.users)} callnames used by players have audio; "
+                        + (f"{n_edit} names in the game's edit list." if n_edit else
+                           "edit list not read (names come from the players)."))
+                except Exception as exc:
+                    self.log.append(f"[ERROR] {name}: {exc}")
+                finally:
+                    QApplication.restoreOverrideCursor()
+            self.com = com
+        self.entries = self.com.entries() if self.com else []
+        self.filter_list()
+        self.load_team()
+
+    def index(self) -> dict[str, list[int]]:
+        if self._index is None and self.com:
+            self._index = self.com.build_index()
+        return self._index or {}
+
+    def _refresh_names(self) -> None:
+        """After a change the players using each callname change: rebuild list and index."""
+        if self.com:
+            self.com.scan_players()
+            self._index = None
+            self.entries = self.com.entries()
+            self.filter_list()
+
+    # --- callname list
+    def filter_list(self, *_a) -> None:
+        q = cn.norm(self.q.text())
+        if q:
+            hits = [e for e in self.entries if q in e[4] or q == str(e[1])]
+            hits.sort(key=lambda e: (q != str(e[1]) and e[4] != q, not e[4].startswith(q),
+                                     f" {q} " not in f" {e[4]} ", e[4]))
+            hits = hits[:MAX_LIST]
+        else:
+            hits = self.entries[:MAX_LIST]
+        self.ltable.setRowCount(len(hits))
+        for r, (nm, cid, users, src, _k) in enumerate(hits):
+            for c, val in enumerate((nm, cid, users, src)):
+                it = QTableWidgetItem(str(val))
+                it.setData(Qt.UserRole, cid)
+                self.ltable.setItem(r, c, it)
+        more = " (first %d, type more to narrow)" % MAX_LIST if len(hits) >= MAX_LIST else ""
+        self.count_lbl.setText(f"{len(hits)} callnames{more}")
+        if hits:
+            self.ltable.selectRow(0)
+
+    def _list_cid(self) -> int | None:
+        r = self.ltable.currentRow()
+        it = self.ltable.item(r, 0) if r >= 0 else None
+        return it.data(Qt.UserRole) if it else None
+
+    # --- players
+    def load_team(self, *_a) -> None:
+        li = self.team.currentData()
+        self.rows = []
+        self.ptable.setRowCount(0)
+        of = self.of
+        if of is None or li is None:
             return
-        for li, name, club in s.teams():
-            self.cb_team.addItem(f"{name}  [{'Club' if club else 'NT'}]", li)
-        self.cb_team.blockSignals(False)
-        self.lbl_status.setText(f"{len(s.teams())} teams. Changes are written with Save All.")
-        self._refresh_players()
-
-    def _changed(self) -> None:
-        self.main.session.mark_dirty()
-        self.lbl_status.setText("Callnames changed: press Save All to write the option file.")
-        self._refresh_players()
-
-    def _afs_name(self) -> str:
-        return str(self.cb_lang.currentData() or "s_sound.afs")
-
-    def _refresh_players(self):
-        self.tbl.setRowCount(0)
-        if self.of is None or self.cb_team.currentData() is None:
-            return
-        li = int(self.cb_team.currentData())
-        q = self.ed_filter.text().strip().lower()
-        afs_name = self._afs_name()
-
-        squad = self.of.squad_ids(li)
-        for pid in squad:
+        out = []
+        sq = of_mod.squad_index(li)
+        squad = of.squad_ids(sq)
+        nums = of.data[of.num_adr(sq):of.num_adr(sq) + len(squad)]
+        for idx, pid in enumerate(squad):
             if not of_mod.valid_id(pid):
                 continue
-            pname = self.of.player_name(pid)
-            if q and q not in pname.lower() and q not in str(pid):
+            cid = cn.effective_id(of, pid)
+            audio = bool(self.com and self.com.has_audio(cid))
+            if self.only_missing.isChecked() and audio:
                 continue
-            cid = self.of.get(pid, of_mod.call_name)
-            row = self.tbl.rowCount()
-            self.tbl.insertRow(row)
+            role = "XI" if idx < 11 else "Bench" if idx < 23 else "Reserve"
+            num = nums[idx] + 1 if idx < len(nums) and nums[idx] < 99 else ""
+            out.append((pid, role, num, cid, audio))
+        self.ptable.setRowCount(len(out))
+        for r, (pid, role, num, cid, audio) in enumerate(out):
+            says = self.com.name(cid) if (audio and self.com) else ""
+            cur = "none" if cid in cn.NONE_IDS else str(cid)
+            vals = (role, num, of.player_name(pid), pid, cur, says,
+                    f"✓ {self.com.source(cid)}" if audio else "✗ none")
+            for c, val in enumerate(vals):
+                it = QTableWidgetItem(str(val))
+                if not audio:
+                    it.setForeground(QColor("#ff6b6b"))
+                self.ptable.setItem(r, c, it)
+            self.rows.append(pid)
 
-            it_pid = QTableWidgetItem(str(pid))
-            it_pid.setData(Qt.ItemDataRole.UserRole, pid)
-            self.tbl.setItem(row, 0, it_pid)
-            self.tbl.setItem(row, 1, QTableWidgetItem(pname))
+    def _player(self) -> int | None:
+        r = self.ptable.currentRow()
+        return self.rows[r] if 0 <= r < len(self.rows) else None
 
-            if cid == 0xCDCD or cid == 0:
-                self.tbl.setItem(row, 2, QTableWidgetItem("None (0xCDCD)" if cid == 0xCDCD else "0"))
-                self.tbl.setItem(row, 3, QTableWidgetItem("-"))
-                st = QTableWidgetItem("No callname")
-                st.setForeground(QColor("#f87171"))
-                self.tbl.setItem(row, 4, st)
-            else:
-                self.tbl.setItem(row, 2, QTableWidgetItem(str(cid)))
-                self.tbl.setItem(row, 3, QTableWidgetItem(f"{afs_name} #{cid}"))
-                raw, src = adx.read_sound_entry(self.game_dir, afs_name, cid) if self.game_dir else (None, "missing")
-                if raw is None:
-                    label, col = "Not found", "#f87171"
-                elif adx.is_silent_adx(raw):
-                    label, col = f"Empty 72B ({src})", "#fbbf24"
-                else:
-                    label, col = f"ADX {len(raw)} B ({src})", "#4ade80"
-                st = QTableWidgetItem(label)
-                st.setForeground(QColor(col))
-                self.tbl.setItem(row, 4, st)
+    def _player_selected(self, *_a) -> None:
+        pid = self._player()
+        if pid is not None and self.com and self.of is not None and not self.com.has_audio(cn.effective_id(self.of, pid)):
+            sug = cn.suggest(self.of, pid, self.index())
+            if sug is not None:
+                self.q.setText(str(sug))
 
-    def _selected_pid(self) -> int | None:
-        r = self.tbl.currentRow()
-        if r < 0:
-            return None
-        it = self.tbl.item(r, 0)
-        return int(it.data(Qt.ItemDataRole.UserRole)) if it else None
+    def _set(self, pid: int, cid: int) -> None:
+        cn.set_callname(self.of, pid, cid)
+        self.main.session.mark_dirty()
 
-    def _on_row_selected(self):
-        pid = self._selected_pid()
-        if pid is not None and self.of is not None:
-            cid = self.of.get(pid, of_mod.call_name)
-            self.sp_id.setValue(0 if cid == 0xCDCD else cid)
+    def _reselect(self, row: int) -> None:
+        self.load_team()
+        if row < self.ptable.rowCount():
+            self.ptable.selectRow(row)
 
-    def _play_selected(self):
-        pid = self._selected_pid()
-        if pid is None or self.of is None or not self.game_dir:
+    def assign(self) -> None:
+        pid, cid = self._player(), self._list_cid()
+        if pid is None or cid is None:
+            self.main.set_status("Select a player on the left and a callname on the right.")
             return
-        cid = self.of.get(pid, of_mod.call_name)
-        if cid in (0, 0xCDCD):
-            QMessageBox.information(self, "Callnames", "This player has no callname ID assigned.")
-            return
-        raw, _ = adx.read_sound_entry(self.game_dir, self._afs_name(), cid)
-        if not raw or adx.is_silent_adx(raw):
-            QMessageBox.information(self, "Callnames", f"Entry #{cid} is empty or missing.")
-            return
-        try:
-            adx.play_adx_bytes(raw)
-        except Exception as exc:
-            QMessageBox.warning(self, "Playback error", str(exc))
+        row = self.ptable.currentRow()
+        self._set(pid, cid)
+        self.log.append(f"{self.of.player_name(pid)} [{pid}] -> callname {cid} ({self.com.name(cid) if self.com else ''}). "
+                        "Press Save All to write it.")
+        self._refresh_names()
+        self._reselect(row)
 
-    def _assign_id(self):
-        pid = self._selected_pid()
-        if pid is None or self.of is None:
+    def clear_callname(self) -> None:
+        pid = self._player()
+        if pid is None:
             return
-        cid = self.sp_id.value()
-        self.of.set(pid, of_mod.call_name, cid)
-        self.of.set(pid, of_mod.call_edited, 1)
-        self._changed()
+        row = self.ptable.currentRow()
+        self._set(pid, 0xCDCD)
+        self.log.append(f"{self.of.player_name(pid)} [{pid}] -> no callname (0xCDCD). Press Save All to write it.")
+        self._refresh_names()
+        self._reselect(row)
 
-    def _clear_id(self):
-        pid = self._selected_pid()
-        if pid is None or self.of is None:
+    def auto_match(self, league: bool) -> None:
+        li = self.team.currentData()
+        if self.of is None or not self.com or li is None:
             return
-        self.of.set(pid, of_mod.call_name, 0xCDCD)
-        self.of.set(pid, of_mod.call_edited, 1)
-        self._changed()
+        teams = league_of(self.leagues, li) if league else [li]
+        if league and teams == [li]:
+            self.log.append("This team is in no club league of PES6.exe: matching only this team.")
+        idx = self.index()
+        done, missing = 0, []
+        for t in teams:
+            for pid in self.of.squad_ids(of_mod.squad_index(t)):
+                if not of_mod.valid_id(pid) or self.com.has_audio(cn.effective_id(self.of, pid)):
+                    continue
+                sug = cn.suggest(self.of, pid, idx)
+                if sug is None:
+                    missing.append(self.of.player_name(pid))
+                    continue
+                self._set(pid, sug)
+                done += 1
+                self.log.append(f"{self.of.player_name(pid)} -> {self.com.name(sug)} [{sug}]")
+        self.log.append(f"Auto-match: {done} player(s) got a callname; {len(missing)} without a match"
+                        + (f": {', '.join(missing[:30])}{' ...' if len(missing) > 30 else ''}" if missing else "")
+                        + ". Press Save All to write.")
+        if done:
+            self._refresh_names()
+        self.load_team()
 
-    def _import_adx(self):
-        pid = self._selected_pid()
-        if pid is None or self.of is None or not self.game_dir:
-            QMessageBox.warning(self, "Callnames", "Select a player and load a PES 6 folder first.")
+    def import_adx(self) -> None:
+        pid = self._player()
+        if pid is None or self.of is None or not self.game_dir or not self.com:
+            QMessageBox.warning(self, "Callnames", "Select a player first.")
             return
-        cid = self.of.get(pid, of_mod.call_name)
-        if cid in (0, 0xCDCD):
-            cid = self.sp_id.value()
-        if cid in (0, 0xCDCD):
-            QMessageBox.warning(self, "Callnames", "Assign a non-zero Callname ID first.")
+        cid = cn.effective_id(self.of, pid)
+        if cid in cn.NONE_IDS:
+            QMessageBox.information(self, "Callnames", "Assign a callname to this player first (the ADX goes into "
+                                    "that entry).")
+            return
+        if len(self.com.users.get(cid, ())) > 1 and QMessageBox.question(
+                self, "Callnames", f"Callname {cid} is used by {len(self.com.users[cid])} players. Replace its audio "
+                "for all of them?") != QMessageBox.StandardButton.Yes:
             return
         f, _ = QFileDialog.getOpenFileName(self, "Select CRI ADX file", "", "CRI ADX (*.adx);;All files (*)")
         if not f:
             return
-        raw = Path(f).read_bytes()
         try:
-            out = adx.write_afs2fs_adx(self.game_dir, self._afs_name(), cid, raw)
-            self.lbl_status.setText(f"Wrote afs2fs override: {out}")
-            self._refresh_players()
+            out = adx.write_afs2fs_adx(self.game_dir, self.com.afs_name, cid, Path(f).read_bytes())
         except Exception as exc:
             QMessageBox.critical(self, "Import failed", str(exc))
+            return
+        self.com.overrides[cid] = out.stat().st_size
+        self.log.append(f"Wrote afs2fs file {out} (written now, not with Save All).")
+        self._refresh_names()
+        self.load_team()
+
+    # --- audio
+    def _play(self, cid: int | None) -> None:
+        if cid is None or not self.com or cid in cn.NONE_IDS:
+            return
+        raw = self.com.read(cid)
+        if not raw or adx.is_silent_adx(raw) or len(raw) <= cn.SILENT_MAX:
+            self.main.set_status(f"No audio for callname {cid}.")
+            return
+        try:
+            adx.play_adx_bytes(raw)
+        except Exception as exc:
+            self.log.append(f"[ERROR] could not play {cid}: {exc}")
+
+    def play_player(self) -> None:
+        pid = self._player()
+        if pid is not None and self.of is not None:
+            self._play(cn.effective_id(self.of, pid))
+
+    def play_list(self) -> None:
+        self._play(self._list_cid())

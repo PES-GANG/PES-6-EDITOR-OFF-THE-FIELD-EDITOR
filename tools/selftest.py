@@ -120,6 +120,113 @@ def test_session_and_save_all():
     print("OK: shared session + Save All (option file, PES6.exe chants, Stealer)")
 
 
+def _afs(entries: list[bytes]) -> bytes:
+    """Minimal AFS archive with the given entries (2048-aligned like the game's)."""
+    import struct
+    n = len(entries)
+    head = 8 + n * 8 + 8
+    off = (head + 2047) // 2048 * 2048
+    table, body = [], b""
+    for e in entries:
+        table.append((off + len(body), len(e)))
+        body += e + bytes((-len(e)) % 2048)
+    out = b"AFS\x00" + struct.pack("<I", n) + b"".join(struct.pack("<II", o, z) for o, z in table) + bytes(8)
+    return out + bytes(off - len(out)) + body
+
+
+def test_callnames_like_fl():
+    """0.4.0: Callnames like EZ MISC. EDITOR: audio check (72-byte entries are silent), names from the players
+    and the Edit Mode list, search, assign, auto-match team/league, Save All."""
+    import struct
+    import zlib
+
+    from PySide6.QtWidgets import QApplication
+
+    from pes6misc.core import adx
+    from pes6misc.core import callnames as cn
+    from pes6misc.core import leagues
+    from pes6misc.gui import MainWindow
+    from pes6stealer import optionfile as O
+
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    with tempfile.TemporaryDirectory(prefix="pes6misc_cn_") as td:
+        _isolated_appdata(td)
+        game, of_path = _fake_install(td)
+        voice = adx.SILENT_ADX_72 + bytes(400)  # anything over 72 bytes counts as audio
+        sound = [b""] * 8200
+        sound[8156] = voice              # SANCHEZ
+        sound[8157] = adx.SILENT_ADX_72  # empty entry: the commentator says nothing
+        sound[8158] = voice              # VIDAL (only in the Edit Mode list)
+        (Path(game) / "dat").mkdir()
+        (Path(game) / "dat" / "s_sound.afs").write_bytes(_afs(sound))
+        # Edit Mode list block in 0_text.afs #491: 32-byte header + zlib of 8 bytes + 48-byte records
+        recs = b"".join(n.encode().ljust(40, b"\0") + struct.pack("<HHI", e, 0, 0)
+                        for n, e in (("SANCHEZ", 8156), ("VIDAL", 8158), ("NADIE", 8157)))
+        z = zlib.compress(bytes(8) + recs)
+        block = struct.pack("<III", 0x00010600, len(z), len(recs) + 8).ljust(32, b"\0") + z
+        text = [b""] * 492
+        text[491] = block
+        (Path(game) / "dat" / "0_text.afs").write_bytes(_afs(text))
+        # PES6.exe league table: Premier League slot = team ids 64..65 (clubs 0 and 1)
+        exe = Path(game) / "PES6.exe"
+        buf = bytearray(exe.read_bytes())
+        buf += bytes(max(0, leagues.TABLE_A + leagues.TABLE_A_COUNT * 4 - len(buf)))
+        vals = [0xFFFFFFFF] * leagues.TABLE_A_COUNT
+        vals[16], vals[17] = 64, 65
+        struct.pack_into(f"<{leagues.TABLE_A_COUNT}I", buf, leagues.TABLE_A, *vals)
+        exe.write_bytes(bytes(buf))
+        # option file: club 0 has players 1 (SANCHEZ, callname 8156) and 2 (A. SANCHEZ, none);
+        # club 1 has player 3 (VIDAL, callname 8157 = silent)
+        of = O.OptionFile(of_path)
+        for pid, name, shirt, cid in ((1, "Alexis Sanchez", "SANCHEZ", 8156), (2, "Ana Sanchez", "SANCHEZ", 0xCDCD),
+                                      (3, "Arturo Vidal", "VIDAL", 8157)):
+            of.set_player_name(pid, name)
+            of.set_shirt_name(pid, shirt)
+            of.set(pid, O.call_name, cid)
+        for li, pids in ((0, (1, 2)), (1, (3,))):
+            a = of.slot_adr(O.squad_index(li))
+            for k, pid in enumerate(pids):
+                of.data[a + 2 * k] = pid & 0xFF
+                of.data[a + 2 * k + 1] = pid >> 8
+        of.save(of_path)
+
+        assert leagues.read_club_leagues(exe)[0][1] == [0, 1]
+        com = cn.Commentary(game, "s_sound.afs", O.OptionFile(of_path))
+        assert com.has_audio(8156) and not com.has_audio(8157) and not com.has_audio(0xCDCD)
+        assert com.load_edit_list() == 3 and com.name(8158) == "VIDAL"
+        names = {e[0] for e in com.entries()}
+        assert "SANCHEZ" in names and "VIDAL" in names and "NADIE" not in names, names
+
+        win = MainWindow(autoload=False)
+        win.game_field.setText(game)
+        win.edit_field.setText(of_path)
+        win.reload_session()
+        t = win.callnames_tab
+        assert t.lang.currentData() == "s_sound.afs"
+        t.team.setCurrentIndex(t.team.findData(0))
+        assert t.rows == [1, 2], t.rows
+        assert t.ptable.item(0, 6).text().startswith("✓") and t.ptable.item(1, 6).text().startswith("✗")
+        t.only_missing.setChecked(True)
+        assert t.rows == [2]
+        t.only_missing.setChecked(False)
+        t.q.setText("vidal")
+        assert t._list_cid() == 8158
+        # auto-match the league: Ana Sanchez -> 8156 (shirt name), Vidal -> 8158 (edit list)
+        t.auto_match(True)
+        assert win.any_dirty()
+        win.save_session()
+        of2 = O.OptionFile(of_path)
+        assert of2.get(2, O.call_name) == 8156 and of2.get(3, O.call_name) == 8158
+        # assign + no callname
+        t.team.setCurrentIndex(t.team.findData(0))
+        t.ptable.selectRow(0)
+        t.clear_callname()
+        assert win.session.of.get(1, O.call_name) == 0xCDCD
+        win.save_session()
+        win.close()
+    print("OK: Callnames like EZ MISC. EDITOR")
+
+
 def test_misc_tabs_and_adx():
     """0.2.0: ADX decoder, afs2fs safe write, Callnames, Chants (PES6.exe 0x7AEE20) and Adboards."""
     import struct
@@ -207,6 +314,7 @@ def test_merged_tabs():
 if __name__ == "__main__":
     test_layout_like_fl()
     test_session_and_save_all()
+    test_callnames_like_fl()
     test_misc_tabs_and_adx()
     test_merged_tabs()
     print("ALL TESTS PASSED")
