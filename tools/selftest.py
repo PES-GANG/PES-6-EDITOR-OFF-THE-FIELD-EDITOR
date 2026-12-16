@@ -22,9 +22,12 @@ def _fake_install(td: str) -> tuple[str, str]:
     from pes6stealer import optionfile as O
 
     game = Path(td) / "PES6"
-    ad = game / "Kitserver" / "GDB" / "stadiums" / "Chile" / "Monumental" / "adboards"
-    ad.mkdir(parents=True)
-    (ad / "adboards.png").write_bytes(b"PNG")
+    stad = game / "Kitserver" / "GDB" / "stadiums" / "Estadio Monumental"
+    (stad / "1_day_fine").mkdir(parents=True)
+    (stad / "adboards_tex").mkdir()
+    (stad / "adboards_tex" / "default.bin").write_bytes(b"ADBOARDS")
+    (stad / "info.txt").write_text("# Stadium info file\nbuilt = 1975\ncapacity = 47000\ncity = Santiago\n")
+    (game / "Kitserver" / "GDB" / "stadiums" / "Estadio Nacional" / "4_night_fine").mkdir(parents=True)
     (game / "Kitserver" / "GDB" / "uni").mkdir(parents=True)
     buf = bytearray(chants_tab.CHANT_TABLE_OFFSET + chants_tab.CHANT_TABLE_COUNT * 4 + 16)
     struct.pack_into("<I", buf, chants_tab.CHANT_TABLE_OFFSET + 64 * 4, (0 << 16) | 1200)
@@ -294,6 +297,51 @@ def test_chants_like_fl():
     print("OK: Chants like EZ MISC. EDITOR")
 
 
+def test_adboards_like_fl():
+    """0.5.0: Adboards like EZ MISC. EDITOR on Kitserver Stadium Server: home stadium per team
+    (GDB\\stadiums\\map.txt) assigned and saved with Save All, adboards_tex\\default.bin per stadium."""
+    from PySide6.QtWidgets import QApplication
+
+    from pes6misc.adboards import adboards_tab as ab
+    from pes6misc.gui import MainWindow
+
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    with tempfile.TemporaryDirectory(prefix="pes6misc_ab_") as td:
+        _isolated_appdata(td)
+        game, of_path = _fake_install(td)
+        mp = Path(game) / "Kitserver" / "GDB" / "stadiums" / "map.txt"
+        mp.write_bytes(b'# Stadium Server map file\r\n64,"Estadio Nacional"\r\n')
+        names = [n for n, _ in ab.discover_stadiums(game)]
+        assert names == ["Estadio Monumental", "Estadio Nacional"], names
+        assert ab.read_info(Path(game) / "Kitserver" / "GDB" / "stadiums" / "Estadio Monumental")["city"] == "Santiago"
+
+        win = MainWindow(autoload=False)
+        win.game_field.setText(game)
+        win.edit_field.setText(of_path)
+        win.reload_session()
+        t = win.adboards_tab
+        assert t.home == {64: "Estadio Nacional"}
+        t.only_mod.setChecked(True)
+        assert t.trows == [64]
+        t.only_mod.setChecked(False)
+        # club 1 (id 65) gets Monumental as home stadium
+        t.ttable.selectRow(t.trows.index(65))
+        t.sq.setText("monumental")
+        t.assign_selected()
+        assert t.pending == {65: "Estadio Monumental"} and win.any_dirty()
+        t.ttable.selectRow(t.trows.index(64))
+        t.clear_home()
+        win.save_session()
+        assert not t.dirty
+        text = mp.read_text()
+        assert '65,"Estadio Monumental"' in text and '#64,"Estadio Nacional"' in text, text
+        assert list(mp.parent.glob("map.txt.bak-*"))
+        win.reload_session()
+        assert win.adboards_tab.home == {65: "Estadio Monumental"}
+        win.close()
+    print("OK: Adboards like EZ MISC. EDITOR (home stadiums)")
+
+
 def test_misc_tabs_and_adx():
     """0.2.0: ADX decoder, afs2fs safe write, Callnames, Chants (PES6.exe 0x7AEE20) and Adboards."""
     import struct
@@ -309,8 +357,8 @@ def test_misc_tabs_and_adx():
     # 2. afs2fs override + backup (never touches .afs) + Chants table read/write + Adboards discovery
     with tempfile.TemporaryDirectory(prefix="pes6misc_") as td:
         game = Path(td) / "PES6"
-        (game / "Kitserver" / "GDB" / "stadiums" / "Chile" / "Monumental" / "adboards").mkdir(parents=True)
-        (game / "Kitserver" / "GDB" / "stadiums" / "Chile" / "Monumental" / "adboards" / "adboards.png").write_bytes(b"PNG")
+        (game / "Kitserver" / "GDB" / "stadiums" / "Monumental" / "adboards_tex").mkdir(parents=True)
+        (game / "Kitserver" / "GDB" / "stadiums" / "Monumental" / "adboards_tex" / "default.bin").write_bytes(b"BIN")
         out = adx.write_afs2fs_adx(str(game), "s_sound.afs", 8200, adx.SILENT_ADX_72)
         assert out.is_file() and out.name == "unknow_08200.adx"
         raw, src = adx.read_sound_entry(str(game), "s_sound.afs", 8200)
@@ -383,6 +431,7 @@ if __name__ == "__main__":
     test_session_and_save_all()
     test_callnames_like_fl()
     test_chants_like_fl()
+    test_adboards_like_fl()
     test_misc_tabs_and_adx()
     test_merged_tabs()
     print("ALL TESTS PASSED")

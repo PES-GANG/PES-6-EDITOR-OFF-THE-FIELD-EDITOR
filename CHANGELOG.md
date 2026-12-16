@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+- **Adboards tab like EZ MISC. EDITOR**, on Kitserver's Stadium Server (checked in the kitserver6 source and manual). PES 6 shows the adboards of the stadium where the match is played, and Stadium Server can give every team a **home stadium** (`GDB\stadiums\map.txt`, used in "home team" mode): that is PES 6's "adboards per club", like EZ MISC. EDITOR's *Clubs — home team*.
+  - Left: teams with their home stadium, *League* selector (All, National teams, club leagues of PES6.exe), filter and *Only teams with a home stadium*. **Blue = changed**, red = the folder in map.txt does not exist.
+  - Right: GDB stadiums with filter, `preview.png`, `info.txt` (built, capacity, city) and the size of their adboards. **Assign** (or double-click / Enter) sets the home stadium; *Use game's stadium* removes it; *Restore original* undoes it.
+  - **Save adboards** or **Save All** write `map.txt`: old lines are commented out, never deleted, with a `map.txt.bak-<date>`.
+  - Export / Replace / Copy the adboard textures of a stadium (`adboards_tex\default.bin`), written at once with a backup.
+- **Fixed:** the Adboards tab looked for `adboards` folders, but Stadium Server keeps a stadium's adboards in `adboards_tex\default.bin`, so real patches showed no stadium.
+
 ## 0.5.0
 - **Chants tab like EZ MISC. EDITOR**: *League* selector (All teams, National teams and the club leagues of PES6.exe), filter by typing a team or id, and *Only teams without chants*. The team table shows which 5 sound entries each team uses and how many have audio: **red = no own chants** (the generic crowd that many teams share, e.g. The Den's `0_sound` #480-#500), **blue = changed, not saved yet**.
   - *Songs of the selected team* with **▶ Play**, **Import ADX...** and **Mute song** (Kitserver afs2fs, written at once; it warns when the songs are shared with other teams).
