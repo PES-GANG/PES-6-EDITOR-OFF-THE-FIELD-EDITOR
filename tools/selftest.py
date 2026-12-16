@@ -414,13 +414,21 @@ def test_merged_tabs():
     win = MainWindow(autoload=False)
     st = win.stealer_tab
     assert st.stealer is None, "the Stealer is only built when a source is chosen"
+    assert [st.src_kind.itemData(i) for i in range(st.src_kind.count())] == ["worldzip", "wepes", "fl2027", "pes2021"]
     st.open_source("worldzip")
     assert st.stealer is not None and st.stealer.source == "worldzip"
-    assert st.stealer.game_label.text() == "World Pack .zip:"
-    assert st.stealer.steal_league_btn.text() == "Steal whole league..."
+    # FL layout: one "Steal from" row, STEAL WHOLE LEAGUE under the source list, big STEAL SQUAD
+    assert st.stealer.game_field.isHidden() and st.stealer.source_box.isHidden()
+    assert st.stealer.steal_league_btn.parent() is st.stealer.from_box
+    assert st.stealer.steal_league_btn.text() == "STEAL WHOLE LEAGUE..."
     assert not st.stealer.steal_league_btn.isEnabled(), "needs an option file and a league"
+    st.stealer.update_buttons()
+    assert st.stealer.steal_btn.text() == "STEAL SQUAD"
+    assert st.stealer.league.isEditable() and st.stealer.league.completer() is not None
     st.open_source("wepes")
-    assert st.stealer.source == "wepes"
+    assert st.stealer.source == "wepes" and st.src_kind.currentData() == "wepes"
+    st.open_source("fl2027")
+    assert not st.stealer.source_box.isHidden(), "FL tables / EDIT / key rows stay for Football Life"
     assert st.confirm_close()
     win.close()
     print("OK: Stealer + Daily Updater tabs")

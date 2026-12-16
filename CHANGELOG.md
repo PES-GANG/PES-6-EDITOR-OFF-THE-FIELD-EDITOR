@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.0
+- **Stealer tab like EZ MISC. EDITOR**: one row at the top, *Steal from* [GigaPack / World Pack .zip, WEPES Option File, SP Football Life 2027 folder, eFootball PES 2021 folder] + path + **Browse & Load...**, instead of the page with four source buttons and the Stealer's own game row and *Switch game*. Below, the same three columns as EZ MISC. EDITOR: *Source team* (league, type to search, **STEAL WHOLE LEAGUE...** under the list), *Squad*, and *Target PES 6 team*, with a big red **STEAL SQUAD** button. The FL tables / FL EDIT / key row stays for Football Life and PES 2021 sources. The engine (`pes6stealer`) is unchanged.
+
 ## 0.6.0
 - **Adboards tab like EZ MISC. EDITOR**, on Kitserver's Stadium Server (checked in the kitserver6 source and manual). PES 6 shows the adboards of the stadium where the match is played, and Stadium Server can give every team a **home stadium** (`GDB\stadiums\map.txt`, used in "home team" mode): that is PES 6's "adboards per club", like EZ MISC. EDITOR's *Clubs — home team*.
   - Left: teams with their home stadium, *League* selector (All, National teams, club leagues of PES6.exe), filter and *Only teams with a home stadium*. **Blue = changed**, red = the folder in map.txt does not exist.
